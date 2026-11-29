@@ -23,6 +23,7 @@ import com.goodwy.smsmessenger.extensions.getNotificationBitmap
 import com.goodwy.smsmessenger.extensions.getThreadId
 import com.goodwy.smsmessenger.extensions.insertNewSMS
 import com.goodwy.smsmessenger.extensions.insertOrUpdateConversation
+import com.goodwy.smsmessenger.extensions.isConversationMuted
 import com.goodwy.smsmessenger.extensions.messagesDB
 import com.goodwy.smsmessenger.extensions.shouldUnarchive
 import com.goodwy.smsmessenger.extensions.showReceivedMessageNotification
@@ -78,16 +79,6 @@ class SmsReceiver : BroadcastReceiver() {
             } finally {
                 pending.finish()
             }
-        }
-
-        if (context.config.notifyTurnsOnScreen) {
-            val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-            @Suppress("DEPRECATION")
-            val wakelock = powerManager.newWakeLock(
-                PowerManager.SCREEN_DIM_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE,
-                "goodwy.messages:sms.receiver"
-            )
-            wakelock.acquire(3000)
         }
     }
 
@@ -241,16 +232,27 @@ class SmsReceiver : BroadcastReceiver() {
 
                 refreshMessages()
                 refreshConversations()
-                context.showReceivedMessageNotification(
-                    messageId = newMessageId,
-                    address = address,
-                    senderName = senderName,
-                    body = body,
-                    threadId = threadId,
-                    bitmap = bitmap,
-                    subscriptionId = subscriptionId,
-                    contact = simpleContact
-                )
+                if (!context.isConversationMuted(threadId)) {
+                    if (context.config.notifyTurnsOnScreen) {
+                        val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+                        @Suppress("DEPRECATION")
+                        val wakelock = powerManager.newWakeLock(
+                            PowerManager.SCREEN_DIM_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE,
+                            "goodwy.messages:sms.receiver"
+                        )
+                        wakelock.acquire(3000)
+                    }
+                    context.showReceivedMessageNotification(
+                        messageId = newMessageId,
+                        address = address,
+                        senderName = senderName,
+                        body = body,
+                        threadId = threadId,
+                        bitmap = bitmap,
+                        subscriptionId = subscriptionId,
+                        contact = simpleContact
+                    )
+                }
             }
         }
     }

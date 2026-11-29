@@ -6,6 +6,65 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content">
 
+    <LinearLayout
+        android:id="@+id/undo_send_holder"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/normal_margin"
+        android:layout_marginTop="@dimen/small_margin"
+        android:layout_marginEnd="@dimen/normal_margin"
+        android:layout_marginBottom="@dimen/small_margin"
+        android:background="@drawable/section_holder_stroke"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/normal_margin"
+        android:paddingTop="@dimen/small_margin"
+        android:paddingEnd="@dimen/small_margin"
+        android:paddingBottom="@dimen/small_margin"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@id/scheduled_message_holder"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        tools:visibility="visible">
+
+        <com.goodwy.commons.views.MyTextView
+            android:id="@+id/undo_send_text"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textSize="@dimen/smaller_text_size"
+            tools:text="Sending in 5s…" />
+
+        <com.goodwy.commons.views.MyTextView
+            android:id="@+id/undo_send_now_btn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="?selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:focusable="true"
+            android:paddingHorizontal="@dimen/medium_margin"
+            android:paddingVertical="@dimen/small_margin"
+            android:text="@string/send_now"
+            android:textSize="@dimen/smaller_text_size"
+            android:textStyle="bold" />
+
+        <com.goodwy.commons.views.MyTextView
+            android:id="@+id/undo_send_cancel_btn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="?selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:focusable="true"
+            android:paddingHorizontal="@dimen/medium_margin"
+            android:paddingVertical="@dimen/small_margin"
+            android:text="@string/undo"
+            android:textSize="@dimen/smaller_text_size"
+            android:textStyle="bold" />
+    </LinearLayout>
+
     <RelativeLayout
         android:id="@+id/scheduled_message_holder"
         android:layout_width="0dp"
@@ -19,7 +78,7 @@
         app:layout_constraintBottom_toTopOf="@id/thread_attachments_recyclerview"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/undo_send_holder"
         app:layout_goneMarginBottom="@dimen/medium_margin"
         tools:visibility="visible">
 

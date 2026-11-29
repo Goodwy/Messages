@@ -11,6 +11,8 @@ import android.graphics.drawable.LayerDrawable
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.ContactsContract
 import android.provider.DocumentsContract
 import android.provider.MediaStore
@@ -37,6 +39,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams
 import android.widget.RelativeLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.core.content.res.ResourcesCompat
@@ -67,6 +70,14 @@ import com.goodwy.smsmessenger.databinding.ItemSelectedContactBinding
 import com.goodwy.smsmessenger.dialogs.InvalidNumberDialog
 import com.goodwy.smsmessenger.dialogs.RenameConversationDialog
 import com.goodwy.smsmessenger.dialogs.ScheduleMessageDialog
+import com.goodwy.smsmessenger.domain.MuteStatePolicy
+import com.goodwy.smsmessenger.domain.PendingOutgoingMessage
+import com.goodwy.smsmessenger.domain.ReactionCandidateMessage
+import com.goodwy.smsmessenger.domain.ReactionEngine
+import com.goodwy.smsmessenger.domain.ReactionGroup
+import com.goodwy.smsmessenger.domain.SmartReplyEngine
+import com.goodwy.smsmessenger.domain.SmartReplyType
+import com.goodwy.smsmessenger.domain.UndoSendController
 import com.goodwy.smsmessenger.extensions.*
 import com.goodwy.smsmessenger.helpers.*
 import com.goodwy.smsmessenger.messaging.*
@@ -113,6 +124,14 @@ class ThreadActivity : SimpleActivity() {
 
     private var isAttachmentPickerVisible = false
     private var isSpeechToTextAvailable = false
+    private var reactionsByMessageId: Map<Long, List<ReactionGroup>> = emptyMap()
+    private val undoSendController = UndoSendController()
+    private val undoSendHandler = Handler(Looper.getMainLooper())
+    private val undoSendTickRunnable = object : Runnable {
+        override fun run() {
+            handleUndoSendTick()
+        }
+    }
 
     private val binding by viewBinding(ActivityThreadBinding::inflate)
 
@@ -207,14 +226,29 @@ class ThreadActivity : SimpleActivity() {
             }
 
             markThreadMessagesRead(threadId)
+
+            if (messages.isNotEmpty() && binding.threadMessagesList.adapter != null) {
+                threadItems = getThreadItems()
+                runOnUiThread {
+                    getOrCreateThreadAdapter().apply {
+                        updateReactions(reactionsByMessageId)
+                        updateMessages(threadItems)
+                        notifyDataSetChanged()
+                    }
+                    refreshMenuItems()
+                    updateSmartReplies()
+                }
+            }
         }
 
         val bottomBarColor = getBottomBarColor()
         binding.shortCodeHolder.root.setBackgroundColor(bottomBarColor)
+        updateSmartReplies()
 //        binding.messageHolder.attachmentPickerHolder.setBackgroundColor(bottomBarColor)
     }
 
     override fun onPause() {
+        flushPendingUndoSends()
         super.onPause()
         saveDraftMessage()
         bus?.post(Events.RefreshConversations())
@@ -237,6 +271,8 @@ class ThreadActivity : SimpleActivity() {
 //    }
 
     override fun onDestroy() {
+        undoSendHandler.removeCallbacks(undoSendTickRunnable)
+        flushPendingUndoSends()
         super.onDestroy()
         bus?.unregister(this)
     }
@@ -264,6 +300,14 @@ class ThreadActivity : SimpleActivity() {
                 threadItems.isNotEmpty() && conversation?.isArchived == true && !isRecycleBin && archiveAvailable
             findItem(R.id.rename_conversation).isVisible = participants.size > 1 && conversation != null && !isRecycleBin
             findItem(R.id.conversation_details).isVisible = conversation != null && !isRecycleBin
+            findItem(R.id.mute_conversation)?.apply {
+                isVisible = conversation != null && !isRecycleBin
+                title = if (MuteStatePolicy.isMuted(conversation?.mutedUntil ?: 0L)) {
+                    getString(R.string.unmute)
+                } else {
+                    getString(R.string.mute_snooze)
+                }
+            }
             findItem(R.id.block_number).isVisible = !isRecycleBin
             findItem(R.id.dial_number).isVisible = participants.size == 1 && !isSpecialNumber() && !isRecycleBin
             findItem(R.id.manage_people).isVisible = !isSpecialNumber() && !isRecycleBin
@@ -296,6 +340,7 @@ class ThreadActivity : SimpleActivity() {
             R.id.unarchive -> unarchiveConversation()
             R.id.rename_conversation -> renameConversation()
             R.id.conversation_details -> launchConversationDetails(threadId)
+            R.id.mute_conversation -> showMuteConversationDialog()
             R.id.add_number_to_contact -> addNumberToContact()
             R.id.copy_number -> copyNumberToClipboard()
             R.id.dial_number -> dialNumber()
@@ -304,6 +349,14 @@ class ThreadActivity : SimpleActivity() {
             else -> return false
         }
         return true
+    }
+
+    private fun showMuteConversationDialog() {
+        val isMuted = MuteStatePolicy.isMuted(conversation?.mutedUntil ?: 0L)
+        ConversationActionHelper.showMuteDurationDialog(this, listOf(threadId), isMuted) { newMutedUntil ->
+            conversation = conversation?.copy(mutedUntil = newMutedUntil)
+            refreshMenuItems()
+        }
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, resultData: Intent?) {
@@ -519,8 +572,10 @@ class ThreadActivity : SimpleActivity() {
                 val lastVisiblePosition = layoutManager.findLastVisibleItemPosition()
                 val shouldScrollToBottom =
                     currentList.lastOrNull() != threadItems.lastOrNull() && lastPosition - lastVisiblePosition == 1
+                updateReactions(reactionsByMessageId)
                 updateMessages(threadItems, if (shouldScrollToBottom) lastPosition else -1)
             }
+            updateSmartReplies()
         }
 
         SimpleContactsHelper(this).getAvailableContacts(false) { contacts ->
@@ -619,9 +674,11 @@ class ThreadActivity : SimpleActivity() {
                 finish()
             } else {
                 getOrCreateThreadAdapter().apply {
+                    updateReactions(reactionsByMessageId)
                     updateMessages(threadItems, scrollPosition = deletePosition)
                     finishActMode()
                 }
+                updateSmartReplies()
             }
         }
 
@@ -684,9 +741,13 @@ class ThreadActivity : SimpleActivity() {
             runOnUiThread {
                 loadingOlderMessages = false
                 val index = threadItems.indexOfFirst { (it as? Message)?.id == messageId }
-                getOrCreateThreadAdapter().updateMessages(
-                    newMessages = threadItems, scrollPosition = index, smoothScroll = true
-                )
+                getOrCreateThreadAdapter().apply {
+                    updateReactions(reactionsByMessageId)
+                    updateMessages(
+                        newMessages = threadItems, scrollPosition = index, smoothScroll = true
+                    )
+                }
+                updateSmartReplies()
                 isJumpingToMessage = false
             }
         }
@@ -709,8 +770,12 @@ class ThreadActivity : SimpleActivity() {
             threadItems = getThreadItems()
             runOnUiThread {
                 loadingOlderMessages = false
-                getOrCreateThreadAdapter().updateMessages(threadItems)
-                getOrCreateThreadAdapter().updateTitle()
+                getOrCreateThreadAdapter().apply {
+                    updateReactions(reactionsByMessageId)
+                    updateMessages(threadItems)
+                    updateTitle()
+                }
+                updateSmartReplies()
             }
         }
     }
@@ -802,6 +867,7 @@ class ThreadActivity : SimpleActivity() {
             threadTypeMessage.onTextChangeListener {
                 messageToResend = null
                 checkSendMessageAvailability()
+                updateSmartReplies()
                 val messageString = if (config.useSimpleCharacters) {
                     it.normalizeString()
                 } else {
@@ -887,6 +953,7 @@ class ThreadActivity : SimpleActivity() {
         }
 
         setupScheduleSendUi()
+        setupUndoSendUi()
     }
 
     private fun askForExactAlarmPermissionIfNeeded(callback: () -> Unit = {}) {
@@ -1301,6 +1368,29 @@ class ThreadActivity : SimpleActivity() {
         val messagesCopy = ArrayList(messages)
         messagesCopy.sortBy { it.date }
 
+        val collapsedIds: Set<Long>
+        if (config.enableReactionBadges) {
+            val candidates = messagesCopy.map { msg ->
+                ReactionCandidateMessage(
+                    id = msg.id,
+                    body = msg.body,
+                    senderName = if (msg.isReceivedMessage()) {
+                        msg.senderName.ifBlank { msg.senderPhoneNumber }
+                    } else {
+                        getString(R.string.me)
+                    },
+                    date = msg.date,
+                    isReceived = msg.isReceivedMessage()
+                )
+            }
+            val projection = ReactionEngine.project(candidates)
+            reactionsByMessageId = projection.reactionsByMessageId
+            collapsedIds = projection.collapsedMessageIds
+        } else {
+            reactionsByMessageId = emptyMap()
+            collapsedIds = emptySet()
+        }
+
         val subscriptionIdToSimId = HashMap<Int, String>()
         subscriptionIdToSimId[-1] = "?"
         subscriptionManagerCompat().activeSubscriptionInfoList?.forEachIndexed { index, subscriptionInfo ->
@@ -1310,12 +1400,24 @@ class ThreadActivity : SimpleActivity() {
         // Collecting the IDs of messages that need to be marked as read
         // Fix: Exception java.util.ConcurrentModificationException
         val messagesToMarkAsRead = mutableListOf<Long>()
+        var hadUnreadItems = false
+        for (message in messagesCopy) {
+            if (!message.read) {
+                hadUnreadItems = true
+                messagesToMarkAsRead.add(message.id)
+            }
+        }
+
+        val visibleMessages = if (collapsedIds.isEmpty()) {
+            messagesCopy
+        } else {
+            messagesCopy.filterNot { collapsedIds.contains(it.id) }
+        }
 
         var prevDateTime = 0
         var prevSIMId = -2
-        var hadUnreadItems = false
 
-        for (message in messagesCopy) {
+        for (message in visibleMessages) {
             // do not show the date/time above every message, only if the difference between the 2 messages is at least MIN_DATE_TIME_DIFF_SECS,
             // or if the message is sent from a different SIM
             val isSentFromDifferentKnownSIM =
@@ -1335,14 +1437,7 @@ class ThreadActivity : SimpleActivity() {
                 items.add(ThreadSending(message.id))
             }
 
-            if (!message.read) {
-                hadUnreadItems = true
-//                markMessageRead(message.id, message.isMMS)
-//                conversationsDB.markRead(threadId)
-                messagesToMarkAsRead.add(message.id)
-            }
-
-            if (message == messagesCopy.last() && (message.type == Telephony.Sms.MESSAGE_TYPE_SENT)) {
+            if (message == visibleMessages.last() && (message.type == Telephony.Sms.MESSAGE_TYPE_SENT)) {
                 items.add(
                     ThreadSent(
                         messageId = message.id,
@@ -1714,22 +1809,52 @@ class ThreadActivity : SimpleActivity() {
         }
     }
 
-    private fun sendNormalMessage(text: String, subscriptionId: Int) {
+    private fun sendNormalMessage(text: String, subscriptionId: Int, bypassUndoSend: Boolean = false) {
+        val attachmentUris = getAttachmentSelections().map { it.uri.toString() }
+        val resendId = messageToResend
+        val delaySeconds = if (bypassUndoSend) 0 else config.undoSendDelaySeconds
+
+        if (delaySeconds > 0 && !isFinishing && !isDestroyed) {
+            undoSendController.enqueue(
+                text = text,
+                subscriptionId = subscriptionId,
+                attachmentUris = attachmentUris,
+                messageToResend = resendId,
+                delaySeconds = delaySeconds
+            )
+            messageToResend = null
+            clearCurrentMessage()
+            updateUndoSendBanner()
+            startUndoSendTicker()
+        } else {
+            val pending = PendingOutgoingMessage(
+                id = 0L,
+                text = text,
+                subscriptionId = subscriptionId,
+                attachmentUris = attachmentUris,
+                messageToResend = resendId,
+                remainingSeconds = 0
+            )
+            messageToResend = null
+            clearCurrentMessage()
+            dispatchNormalMessage(pending)
+        }
+    }
+
+    private fun dispatchNormalMessage(pending: PendingOutgoingMessage) {
         val addresses = participants.getAddresses()
-        val attachments = buildMessageAttachments()
+        val attachments = buildMessageAttachmentsFromUris(pending.attachmentUris)
 
         try {
             refreshedSinceSent = false
-            sendMessageCompat(text, addresses, subscriptionId, attachments, messageToResend)
+            sendMessageCompat(pending.text, addresses, pending.subscriptionId, attachments, pending.messageToResend)
             ensureBackgroundThread {
-                val messages = getMessages(threadId, limit = maxOf(1, attachments.size))
+                val newMessages = getMessages(threadId, limit = maxOf(1, attachments.size))
                     .filterNotInByKey(messages) { it.getStableId() }
-                for (message in messages) {
+                for (message in newMessages) {
                     insertOrUpdateMessage(message)
                 }
             }
-            clearCurrentMessage()
-
         } catch (e: Exception) {
             showErrorToast(e)
         } catch (e: Error) {
@@ -1739,10 +1864,160 @@ class ThreadActivity : SimpleActivity() {
         }
     }
 
+    private fun setupUndoSendUi() = binding.messageHolder.apply {
+        val textColor = getProperTextColor()
+        val primaryColor = getProperPrimaryColor()
+        undoSendHolder.background.applyColorFilter(primaryColor.darkenColor())
+        undoSendText.setTextColor(textColor)
+        undoSendNowBtn.setTextColor(primaryColor)
+        undoSendCancelBtn.setTextColor(primaryColor)
+
+        undoSendNowBtn.setOnClickListener {
+            val pending = undoSendController.sendNow()
+            if (pending != null) {
+                dispatchNormalMessage(pending)
+            }
+            updateUndoSendBanner()
+        }
+
+        undoSendCancelBtn.setOnClickListener { view ->
+            val pending = undoSendController.undoLatest()
+            if (pending != null) {
+                threadTypeMessage.setText(pending.text)
+                threadTypeMessage.setSelection(pending.text.length)
+                pending.attachmentUris.forEach { uriString ->
+                    addAttachment(uriString.toUri())
+                }
+                messageToResend = pending.messageToResend
+                view.performHapticFeedback()
+                toast(R.string.message_send_cancelled)
+            }
+            updateUndoSendBanner()
+        }
+    }
+
+    private fun startUndoSendTicker() {
+        undoSendHandler.removeCallbacks(undoSendTickRunnable)
+        if (undoSendController.hasPending()) {
+            undoSendHandler.postDelayed(undoSendTickRunnable, 1000L)
+        }
+    }
+
+    private fun handleUndoSendTick() {
+        val result = undoSendController.tick()
+        result.readyToDispatch.forEach { pending ->
+            dispatchNormalMessage(pending)
+        }
+        updateUndoSendBanner()
+        if (undoSendController.hasPending()) {
+            undoSendHandler.postDelayed(undoSendTickRunnable, 1000L)
+        }
+    }
+
+    private fun updateUndoSendBanner() {
+        val current = undoSendController.currentPending()
+        if (current == null) {
+            binding.messageHolder.undoSendHolder.beGone()
+            undoSendHandler.removeCallbacks(undoSendTickRunnable)
+        } else {
+            binding.messageHolder.undoSendHolder.beVisible()
+            binding.messageHolder.undoSendText.text = getString(R.string.sending_in_seconds, current.remainingSeconds)
+        }
+        updateSmartReplies()
+    }
+
+    private fun flushPendingUndoSends() {
+        undoSendHandler.removeCallbacks(undoSendTickRunnable)
+        val pendingList = undoSendController.flushAll()
+        pendingList.forEach { pending ->
+            dispatchNormalMessage(pending)
+        }
+        binding.messageHolder.undoSendHolder.beGone()
+    }
+
+    private fun updateSmartReplies() {
+        val container = binding.smartRepliesContainer
+        val scroll = binding.smartRepliesScroll
+        if (!config.showSmartReplies || isRecycleBin || binding.messageHolder.threadTypeMessage.value.isNotEmpty() || undoSendController.hasPending()) {
+            scroll.beGone()
+            container.removeAllViews()
+            return
+        }
+
+        val latestMessage = threadItems.lastOrNull { it is Message } as? Message
+        if (latestMessage == null || !latestMessage.isReceivedMessage()) {
+            scroll.beGone()
+            container.removeAllViews()
+            return
+        }
+
+        val suggestions = SmartReplyEngine.generateSuggestions(
+            messageBody = latestMessage.body,
+            isReceived = true,
+            isShortCode = isSpecialNumber()
+        )
+        if (suggestions.isEmpty()) {
+            scroll.beGone()
+            container.removeAllViews()
+            return
+        }
+
+        container.removeAllViews()
+        scroll.beVisible()
+
+        val density = resources.displayMetrics.density
+        val hPad = (14 * density).toInt()
+        val vPad = (7 * density).toInt()
+        val spacing = (8 * density).toInt()
+        val primaryColor = getProperPrimaryColor()
+        val useSurfaceColor = isDynamicTheme() && !isSystemInDarkMode()
+        val surfaceColor = if (useSurfaceColor) getProperBackgroundColor() else getSurfaceColor()
+        val textColor = getProperTextColor()
+
+        suggestions.forEachIndexed { index, suggestion ->
+            val isOtp = suggestion.type == SmartReplyType.COPY_OTP
+            val chipBgColor = if (isOtp) primaryColor else surfaceColor
+            val chipTextColor = if (isOtp) primaryColor.getContrastColor() else textColor
+
+            val chip = TextView(this).apply {
+                text = suggestion.label
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, getTextSize() * 0.9f)
+                setTextColor(chipTextColor)
+                setPadding(hPad, vPad, hPad, vPad)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                val bg = ResourcesCompat.getDrawable(resources, R.drawable.chip_pill_background, theme)?.mutate()
+                bg?.applyColorFilter(chipBgColor)
+                background = bg
+                setOnClickListener {
+                    it.performHapticFeedback()
+                    when (suggestion.type) {
+                        SmartReplyType.COPY_OTP -> {
+                            copyToClipboard(suggestion.payload)
+                            toast(getString(R.string.copied_code, suggestion.payload))
+                        }
+                        SmartReplyType.REPLY -> {
+                            binding.messageHolder.threadTypeMessage.setText(suggestion.payload)
+                            sendMessage()
+                        }
+                    }
+                }
+            }
+
+            val lp = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                if (index > 0) {
+                    marginStart = spacing
+                }
+            }
+            container.addView(chip, lp)
+        }
+    }
+
     private fun clearCurrentMessage() {
         binding.messageHolder.threadTypeMessage.setText("")
         getAttachmentsAdapter()?.clear()
         checkSendMessageAvailability()
+        updateSmartReplies()
     }
 
     private fun insertOrUpdateMessage(message: Message) {
@@ -1754,8 +2029,13 @@ class ThreadActivity : SimpleActivity() {
         }
 
         val newItems = getThreadItems()
+        threadItems = newItems
         runOnUiThread {
-            getOrCreateThreadAdapter().updateMessages(newItems, newItems.lastIndex)
+            getOrCreateThreadAdapter().apply {
+                updateReactions(reactionsByMessageId)
+                updateMessages(newItems, newItems.lastIndex)
+            }
+            updateSmartReplies()
             if (!refreshedSinceSent) {
                 refreshMessages()
             }
@@ -1989,7 +2269,7 @@ class ThreadActivity : SimpleActivity() {
                 TYPE_SEND -> {
                     messages.removeAll { message.id == it.id }
                     extractAttachments(message)
-                    sendNormalMessage(message.body, message.subscriptionId)
+                    sendNormalMessage(message.body, message.subscriptionId, bypassUndoSend = true)
                     cancelScheduledMessageAndRefresh(message.id)
                 }
             }
@@ -2128,6 +2408,18 @@ class ThreadActivity : SimpleActivity() {
     private fun buildMessageAttachments(messageId: Long = -1L) = getAttachmentSelections()
         .map { Attachment(null, messageId, it.uri.toString(), it.mimetype, 0, 0, it.filename) }
         .toArrayList()
+
+    private fun buildMessageAttachmentsFromUris(uris: List<String>, messageId: Long = -1L): ArrayList<Attachment> {
+        return uris.mapNotNull { uriString ->
+            try {
+                val uri = uriString.toUri()
+                val mimeType = contentResolver.getType(uri) ?: "*/*"
+                Attachment(null, messageId, uriString, mimeType, 0, 0, getFilenameFromUri(uri))
+            } catch (_: Exception) {
+                null
+            }
+        }.toArrayList()
+    }
 
     private fun setupAttachmentPickerView() = binding.messageHolder.attachmentPicker.apply {
         val buttonColors = arrayOf(

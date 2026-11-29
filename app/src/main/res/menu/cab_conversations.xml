@@ -73,6 +73,15 @@
         android:title="@string/unpin_conversation"
         app:showAsAction="ifRoom" />
     <item
+        android:id="@+id/cab_mute_conversation"
+        android:icon="@drawable/ic_notifications_off_vector"
+        android:title="@string/mute_snooze"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/cab_set_category"
+        android:title="@string/set_category"
+        app:showAsAction="never" />
+    <item
         android:id="@+id/cab_select_all"
         android:icon="@drawable/ic_select_all_vector"
         android:title="@string/select_all"

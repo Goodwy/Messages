@@ -15,11 +15,13 @@ import android.text.util.Linkify
 import android.util.TypedValue
 import android.view.*
 import android.widget.LinearLayout
-import androidx.appcompat.widget.PopupMenu
 import android.widget.RelativeLayout
+import android.widget.TextView
 import androidx.appcompat.content.res.AppCompatResources
+import androidx.appcompat.widget.PopupMenu
 import androidx.constraintlayout.widget.ConstraintSet
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.drawable.toDrawable
 import androidx.recyclerview.widget.SimpleItemAnimator
 import androidx.core.net.toUri
@@ -47,11 +49,13 @@ import com.goodwy.commons.extensions.beVisible
 import com.goodwy.commons.extensions.beVisibleIf
 import com.goodwy.commons.extensions.copyToClipboard
 import com.goodwy.commons.extensions.formatDateOrTime
+import com.goodwy.commons.extensions.getAlertDialogBuilder
 import com.goodwy.commons.extensions.getContrastColor
 import com.goodwy.commons.extensions.getLetterBackgroundColors
 import com.goodwy.commons.extensions.getPopupMenuTheme
 import com.goodwy.commons.extensions.getProperBackgroundColor
 import com.goodwy.commons.extensions.getProperPrimaryColor
+import com.goodwy.commons.extensions.getProperTextColor
 import com.goodwy.commons.extensions.getSurfaceColor
 import com.goodwy.commons.extensions.getTextSize
 import com.goodwy.commons.extensions.getTextSizeSmall
@@ -61,6 +65,7 @@ import com.goodwy.commons.extensions.isRTLLayout
 import com.goodwy.commons.extensions.isSystemInDarkMode
 import com.goodwy.commons.extensions.launchInternetSearch
 import com.goodwy.commons.extensions.launchSendSMSIntent
+import com.goodwy.commons.extensions.setupDialogStuff
 import com.goodwy.commons.extensions.shareTextIntent
 import com.goodwy.commons.extensions.showErrorToast
 import com.goodwy.commons.extensions.usableScreenSize
@@ -112,6 +117,8 @@ import com.goodwy.smsmessenger.helpers.THREAD_SENT_MESSAGE_SENT
 import com.goodwy.smsmessenger.helpers.generateStableId
 import com.goodwy.smsmessenger.helpers.setupDocumentPreview
 import com.goodwy.smsmessenger.helpers.setupVCardPreview
+import com.goodwy.smsmessenger.domain.OfflineLinkMetadata
+import com.goodwy.smsmessenger.domain.ReactionGroup
 import com.goodwy.smsmessenger.models.Attachment
 import com.goodwy.smsmessenger.models.Message
 import com.goodwy.smsmessenger.models.ThreadItem
@@ -138,6 +145,7 @@ class ThreadAdapter(
     @SuppressLint("MissingPermission")
     private val hasMultipleSIMCards = (activity.subscriptionManagerCompat().activeSubscriptionInfoList?.size ?: 0) > 1
     private val maxChatBubbleWidth = (activity.usableScreenSize.x * 0.8f).toInt()
+    private var reactionsByMessageId: Map<Long, List<ReactionGroup>> = emptyMap()
 
     companion object {
         private const val MAX_MEDIA_HEIGHT_RATIO = 3
@@ -383,6 +391,13 @@ class ThreadAdapter(
 
     private fun isThreadDateTime(position: Int) = currentList.getOrNull(position) is ThreadDateTime
 
+    fun updateReactions(reactions: Map<Long, List<ReactionGroup>>) {
+        if (reactionsByMessageId != reactions) {
+            reactionsByMessageId = reactions
+            notifyDataSetChanged()
+        }
+    }
+
     fun updateMessages(
         newMessages: ArrayList<ThreadItem>,
         scrollPosition: Int = -1,
@@ -527,11 +542,14 @@ class ThreadAdapter(
                 }
             }
 
-            if (message.isReceivedMessage()) {
+            val bubbleContrastColor = if (message.isReceivedMessage()) {
                 setupReceivedMessageView(messageBinding = this, message = message)
             } else {
                 setupSentMessageView(messageBinding = this, message = message)
             }
+
+            setupOfflineLinkPreview(holder, messageBinding = this, message = message, contrastColor = bubbleContrastColor)
+            setupReactionBadges(messageBinding = this, message = message)
 
             if (message.attachment?.attachments?.isNotEmpty() == true) {
                 threadMessageAttachmentsHolder.beVisible()
@@ -551,6 +569,117 @@ class ThreadAdapter(
                 threadMessagePlayOutline.beGone()
             }
         }
+    }
+
+    private fun setupOfflineLinkPreview(
+        holder: ViewHolder,
+        messageBinding: ItemMessageBinding,
+        message: Message,
+        contrastColor: Int
+    ) {
+        messageBinding.apply {
+            threadLinkPreviewCard.beGone()
+            if (!activity.config.enableOfflineLinkPreviews || message.body.isBlank()) {
+                return
+            }
+
+            val preview = OfflineLinkMetadata.parseFirst(message.body) ?: return
+            threadLinkPreviewCard.beVisible()
+
+            val cardBg = ResourcesCompat.getDrawable(resources, R.drawable.offline_link_card_background, activity.theme)?.mutate()
+            cardBg?.applyColorFilter(ColorUtils.setAlphaComponent(contrastColor, 36))
+            threadLinkPreviewCard.background = cardBg
+
+            val protocol = if (preview.isHttps) "HTTPS" else "HTTP"
+            @SuppressLint("SetTextI18n")
+            threadLinkPreviewService.text = "${preview.serviceLabel} · $protocol"
+            threadLinkPreviewService.setTextColor(contrastColor)
+
+            threadLinkPreviewTitle.text = preview.title
+            threadLinkPreviewTitle.setTextColor(contrastColor)
+
+            threadLinkPreviewDomain.text = preview.domain
+            threadLinkPreviewDomain.setTextColor(contrastColor)
+
+            threadLinkPreviewCard.setOnClickListener {
+                if (getSelectedItems().isNotEmpty()) {
+                    holder.viewClicked(message)
+                } else {
+                    showLinkPopupMenu(activity, preview.url, threadLinkPreviewCard)
+                }
+            }
+            threadLinkPreviewCard.setOnLongClickListener {
+                holder.viewLongClicked()
+                true
+            }
+        }
+    }
+
+    private fun setupReactionBadges(messageBinding: ItemMessageBinding, message: Message) {
+        messageBinding.apply {
+            threadReactionsContainer.removeAllViews()
+            threadReactionsContainer.beGone()
+            if (!activity.config.enableReactionBadges) {
+                return
+            }
+
+            val groups = reactionsByMessageId[message.id]
+            if (groups.isNullOrEmpty()) {
+                return
+            }
+
+            threadReactionsContainer.beVisible()
+            val density = resources.displayMetrics.density
+            val hPad = (8 * density).toInt()
+            val vPad = (3 * density).toInt()
+            val spacing = (4 * density).toInt()
+            val useSurfaceColor = activity.isDynamicTheme() && !activity.isSystemInDarkMode()
+            val pillBgColor = if (useSurfaceColor) activity.getProperBackgroundColor() else activity.getSurfaceColor()
+            val pillTextColor = activity.getProperTextColor()
+
+            groups.forEachIndexed { index, group ->
+                val badge = TextView(activity).apply {
+                    text = if (group.count > 1) "${group.emoji} ${group.count}" else group.emoji
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    setTextColor(pillTextColor)
+                    setPadding(hPad, vPad, hPad, vPad)
+                    val bg = ResourcesCompat.getDrawable(resources, R.drawable.chip_pill_background, activity.theme)?.mutate()
+                    bg?.applyColorFilter(pillBgColor)
+                    background = bg
+                    setOnClickListener {
+                        showReactionDetailsDialog(groups)
+                    }
+                }
+                val lp = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    if (index > 0) {
+                        marginStart = spacing
+                    }
+                }
+                threadReactionsContainer.addView(badge, lp)
+            }
+        }
+    }
+
+    private fun showReactionDetailsDialog(groups: List<ReactionGroup>) {
+        val details = groups.joinToString("\n\n") { group ->
+            val sendersText = group.senders.joinToString(", ")
+            "${group.emoji}  $sendersText"
+        }
+        val padding = (20 * resources.displayMetrics.density).toInt()
+        val messageView = TextView(activity).apply {
+            text = details
+            setTextColor(activity.getProperTextColor())
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, fontSize)
+            setPadding(padding, padding / 2, padding, padding / 2)
+        }
+        activity.getAlertDialogBuilder()
+            .setPositiveButton(com.goodwy.commons.R.string.ok, null)
+            .apply {
+                activity.setupDialogStuff(messageView, this, R.string.reactions)
+            }
     }
 
     private fun showPopupMenu(message: Message, view: View) {
@@ -683,7 +812,8 @@ class ThreadAdapter(
         }
     }
 
-    private fun setupReceivedMessageView(messageBinding: ItemMessageBinding, message: Message) {
+    private fun setupReceivedMessageView(messageBinding: ItemMessageBinding, message: Message): Int {
+        var contrastColorReceived = textColor
         messageBinding.apply {
             with(ConstraintSet()) {
                 clone(threadMessageHolder)
@@ -692,16 +822,10 @@ class ThreadAdapter(
                 applyTo(threadMessageHolder)
             }
 
-//            threadMessageSenderPhoto.beVisible()
-//            threadMessageSenderPhoto.setOnClickListener {
-//                val contact = message.getSender()!!
-//                activity.getContactFromAddress(contact.phoneNumbers.first().normalizedNumber) {
-//                    if (it != null) {
-//                        activity.startContactDetailsIntent(it)
-//                    }
-//                }
-//            }
-
+            threadReactionsContainer.updateLayoutParams<RelativeLayout.LayoutParams> {
+                removeRule(RelativeLayout.ALIGN_PARENT_END)
+                addRule(RelativeLayout.END_OF, threadMessageSenderPhoto.id)
+            }
 
             val letterBackgroundColors = activity.getLetterBackgroundColors()
             val primaryOrSenderColor =
@@ -710,9 +834,9 @@ class ThreadAdapter(
             val useSurfaceColor = activity.isDynamicTheme() && !activity.isSystemInDarkMode()
             val surfaceColor = if (useSurfaceColor) activity.getProperBackgroundColor() else activity.getSurfaceColor()
             val backgroundReceived = if (activity.config.bubbleInvertColor) primaryOrSenderColor else surfaceColor
+            contrastColorReceived = backgroundReceived.getContrastColor()
 
             threadMessageBodyWrapper.apply {
-
                 val isRtl = activity.isRTLLayout
                 val bubbleStyle = activity.config.bubbleStyle
 
@@ -731,7 +855,6 @@ class ThreadAdapter(
                 if (activity.config.textAlignment == TEXT_ALIGNMENT_ALONG_EDGES) View.TEXT_ALIGNMENT_VIEW_START else View.TEXT_ALIGNMENT_INHERIT
             threadMessageBody.apply {
                 textAlignment = alignment
-                val contrastColorReceived = backgroundReceived.getContrastColor()
                 setTextColor(contrastColorReceived)
                 setLinkTextColor(contrastColorReceived)
             }
@@ -744,40 +867,23 @@ class ThreadAdapter(
                     setTextColor(letterBackgroundColors[abs(message.senderName.hashCode()) % letterBackgroundColors.size].toInt())
                     setTextSize(TypedValue.COMPLEX_UNIT_PX, fontSizeMessage * 0.9f)
                     setOnClickListener {
-                        val contact = message.getSender()!!
-                        activity.getContactFromAddress(contact.phoneNumbers.first().normalizedNumber) {
+                        val contact = message.getSender() ?: return@setOnClickListener
+                        val number = contact.phoneNumbers.firstOrNull()?.normalizedNumber ?: return@setOnClickListener
+                        activity.getContactFromAddress(number) {
                             if (it != null) {
                                 activity.startContactDetailsIntentRecommendation(it)
                             }
                         }
                     }
                 }
+            } else {
+                threadMessageSenderName.beGone()
             }
-
-//            if (!activity.isFinishing && !activity.isDestroyed) {
-//                SimpleContactsHelper(activity).loadContactImage(message.senderPhotoUri, threadMessageSenderPhoto, message.senderName)
-//            }
-//            if (!activity.isFinishing && !activity.isDestroyed) {
-//                val contactLetterIcon = SimpleContactsHelper(activity).getContactLetterIcon(message.senderName)
-//                val placeholder = contactLetterIcon.toDrawable(activity.resources)
-
-//                val options = RequestOptions()
-//                    .diskCacheStrategy(DiskCacheStrategy.RESOURCE)
-//                    .error(placeholder)
-//                    .centerCrop()
-//
-//                Glide.with(activity)
-//                    .load(message.senderPhotoUri)
-//                    .placeholder(placeholder)
-//                    .apply(options)
-//                    .apply(RequestOptions.circleCropTransform())
-//                    .into(threadMessageSenderPhoto)
-//            }
         }
+        return contrastColorReceived
     }
 
-    private fun setupSentMessageView(messageBinding: ItemMessageBinding, message: Message) {
-
+    private fun setupSentMessageView(messageBinding: ItemMessageBinding, message: Message): Int {
         val letterBackgroundColors = activity.getLetterBackgroundColors()
         val primaryOrSenderColor = if (activity.config.bubbleInContactColor) letterBackgroundColors[abs(
             message.senderName.hashCode().hashCode()
@@ -786,6 +892,7 @@ class ThreadAdapter(
         val useSurfaceColor = activity.isDynamicTheme() && !activity.isSystemInDarkMode()
         val surfaceColor = if (useSurfaceColor) activity.getProperBackgroundColor() else activity.getSurfaceColor()
         val backgroundReceived = if (activity.config.bubbleInvertColor) surfaceColor else primaryOrSenderColor
+        val contrastColorReceived = backgroundReceived.getContrastColor()
 
         messageBinding.apply {
             with(ConstraintSet()) {
@@ -793,6 +900,11 @@ class ThreadAdapter(
                 clear(threadMessageWrapper.id, ConstraintSet.START)
                 connect(threadMessageWrapper.id, ConstraintSet.END, ConstraintSet.PARENT_ID, ConstraintSet.END)
                 applyTo(threadMessageHolder)
+            }
+
+            threadReactionsContainer.updateLayoutParams<RelativeLayout.LayoutParams> {
+                removeRule(RelativeLayout.END_OF)
+                addRule(RelativeLayout.ALIGN_PARENT_END)
             }
 
             val primaryColor = activity.getProperPrimaryColor()
@@ -818,7 +930,6 @@ class ThreadAdapter(
                 background.applyColorFilter(backgroundReceived)
             }
             threadMessageBody.apply {
-                val contrastColorReceived = backgroundReceived.getContrastColor()
                 setTextColor(contrastColorReceived)
                 setLinkTextColor(contrastColorReceived)
 
@@ -827,7 +938,6 @@ class ThreadAdapter(
                     val scheduledDrawable = AppCompatResources.getDrawable(activity, com.goodwy.commons.R.drawable.ic_clock_vector)?.apply {
                         applyColorFilter(contrastColor)
                         val size = lineHeight
-                        //val paddingIconBottom = context.resources.getDimensionPixelSize(com.goodwy.commons.R.dimen.smaller_margin)
                         setBounds(0, 0, size, size)
                     }
 
@@ -838,6 +948,7 @@ class ThreadAdapter(
                 }
             }
         }
+        return contrastColorReceived
     }
 
     private fun setupImageView(holder: ViewHolder, binding: ItemMessageBinding, message: Message, attachment: Attachment) = binding.apply {

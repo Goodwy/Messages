@@ -57,7 +57,7 @@ class NotificationHelper(private val context: Context) {
             val hasCustomNotifications =
                 context.config.customNotifications.contains(threadId.toString())
             val notificationChannelId =
-                if (hasCustomNotifications) threadId.toString() else NOTIFICATION_CHANNEL
+                if (hasCustomNotifications) getCustomNotificationChannelId(threadId) else NOTIFICATION_CHANNEL
             if (!hasCustomNotifications) {
                 createChannel(notificationChannelId, context.getString(R.string.channel_received_sms))
             }
@@ -238,7 +238,7 @@ class NotificationHelper(private val context: Context) {
         val hasCustomNotifications =
             context.config.customNotifications.contains(threadId.toString())
         val notificationChannelId =
-            if (hasCustomNotifications) threadId.toString() else NOTIFICATION_CHANNEL
+            if (hasCustomNotifications) getCustomNotificationChannelId(threadId) else NOTIFICATION_CHANNEL
         if (!hasCustomNotifications) {
             createChannel(notificationChannelId, context.getString(R.string.message_not_sent_short))
         }

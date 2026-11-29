@@ -31,6 +31,8 @@ import com.goodwy.smsmessenger.extensions.shortcutHelper
 import com.goodwy.smsmessenger.extensions.updateConversationArchivedStatus
 import com.goodwy.smsmessenger.extensions.updateLastConversationMessage
 import com.goodwy.smsmessenger.extensions.updateScheduledMessagesThreadId
+import com.goodwy.smsmessenger.domain.MuteStatePolicy
+import com.goodwy.smsmessenger.helpers.ConversationActionHelper
 import com.goodwy.smsmessenger.helpers.SWIPE_ACTION_ARCHIVE
 import com.goodwy.smsmessenger.helpers.SWIPE_ACTION_BLOCK
 import com.goodwy.smsmessenger.helpers.SWIPE_ACTION_CALL
@@ -76,6 +78,11 @@ class ConversationsAdapter(
             findItem(R.id.cab_mark_as_read).isVisible = selectedItems.any { !it.read }
             findItem(R.id.cab_mark_as_unread).isVisible = selectedItems.any { it.read }
             findItem(R.id.cab_archive).isVisible = archiveAvailable
+            val nowMillis = System.currentTimeMillis()
+            val anyMuted = selectedItems.any { MuteStatePolicy.isMuted(it.mutedUntil, nowMillis) }
+            findItem(R.id.cab_mute_conversation)?.title =
+                activity.getString(if (anyMuted && isSingleSelection) R.string.unmute else R.string.mute_snooze)
+            findItem(R.id.cab_set_category)?.isVisible = activity.config.showInboxCategories
             checkPinBtnVisibility(this)
         }
     }
@@ -115,7 +122,36 @@ class ConversationsAdapter(
             R.id.cab_mark_as_unread -> markAsUnread()
             R.id.cab_pin_conversation -> pinConversation(true)
             R.id.cab_unpin_conversation -> pinConversation(false)
+            R.id.cab_mute_conversation -> muteSelectedConversations()
+            R.id.cab_set_category -> setSelectedConversationsCategory()
             R.id.cab_select_all -> selectAll()
+        }
+    }
+
+    private fun muteSelectedConversations() {
+        val selectedItems = getSelectedItems()
+        if (selectedItems.isEmpty()) return
+        val nowMillis = System.currentTimeMillis()
+        val anyMuted = selectedItems.any { MuteStatePolicy.isMuted(it.mutedUntil, nowMillis) }
+        ConversationActionHelper.showMuteDurationDialog(
+            activity = activity,
+            threadIds = selectedItems.map { it.threadId },
+            isCurrentlyMuted = anyMuted
+        ) {
+            finishActMode()
+        }
+    }
+
+    private fun setSelectedConversationsCategory() {
+        val selectedItems = getSelectedItems()
+        if (selectedItems.isEmpty()) return
+        val currentCategory = if (selectedItems.size == 1) selectedItems.first().category else ""
+        ConversationActionHelper.showCategoryPickerDialog(
+            activity = activity,
+            threadIds = selectedItems.map { it.threadId },
+            currentManualKey = currentCategory
+        ) {
+            finishActMode()
         }
     }
 
