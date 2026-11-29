@@ -13,7 +13,12 @@ import android.os.Bundle
 import android.provider.Telephony
 import android.speech.RecognizerIntent
 import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.appcompat.content.res.AppCompatResources
+import androidx.core.content.res.ResourcesCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.goodwy.commons.dialogs.ConfirmationAdvancedDialog
 import com.goodwy.commons.dialogs.ConfirmationDialog
@@ -26,7 +31,10 @@ import com.goodwy.smsmessenger.R
 import com.goodwy.smsmessenger.adapters.ConversationsAdapter
 import com.goodwy.smsmessenger.adapters.SearchResultsAdapter
 import com.goodwy.smsmessenger.databinding.ActivityMainBinding
+import com.goodwy.smsmessenger.domain.InboxCategory
+import com.goodwy.smsmessenger.domain.InboxCategoryEngine
 import com.goodwy.smsmessenger.extensions.*
+import com.goodwy.smsmessenger.helpers.ConversationActionHelper
 import com.goodwy.smsmessenger.helpers.SEARCHED_MESSAGE_ID
 import com.goodwy.smsmessenger.helpers.THREAD_ID
 import com.goodwy.smsmessenger.helpers.THREAD_TITLE
@@ -53,6 +61,9 @@ class MainActivity : SimpleActivity() {
     private var lastSearchedText = ""
     private var bus: EventBus? = null
     private var isSpeechToTextAvailable = false
+    private var selectedCategory = InboxCategory.ALL
+    private var allLoadedConversations = ArrayList<Conversation>()
+    private var lastLoadedCached = false
 
     private val binding by viewBinding(ActivityMainBinding::inflate)
 
@@ -132,6 +143,10 @@ class MainActivity : SimpleActivity() {
         binding.conversationsFastscroller.updateColors(getProperAccentColor())
         binding.conversationsProgressBar.setIndicatorColor(properPrimaryColor)
         binding.conversationsProgressBar.trackColor = properPrimaryColor.adjustAlpha(LOWER_ALPHA)
+        setupInboxCategoryChips()
+        if (allLoadedConversations.isNotEmpty()) {
+            applyCategoryFilterAndDisplay(allLoadedConversations, lastLoadedCached)
+        }
         checkShortcut()
 
         binding.conversationsList.addOnScrollListener(object : RecyclerView.OnScrollListener() {
@@ -514,12 +529,94 @@ class MainActivity : SimpleActivity() {
         return currAdapter as ConversationsAdapter
     }
 
+    private fun setupInboxCategoryChips() {
+        val showCategories = config.showInboxCategories
+        binding.inboxCategoriesScroll.beVisibleIf(showCategories)
+        if (!showCategories) {
+            selectedCategory = InboxCategory.ALL
+            return
+        }
+
+        val container = binding.inboxCategoriesContainer
+        container.removeAllViews()
+
+        val primaryColor = getProperPrimaryColor()
+        val contrastColor = primaryColor.getContrastColor()
+        val textColor = getProperTextColor()
+        val useSurfaceAsBg = isDynamicTheme() && !isSystemInDarkMode()
+        val chipInactiveBg = if (useSurfaceAsBg) getProperBackgroundColor() else getSurfaceColor()
+        val horizontalPadding = resources.getDimensionPixelSize(com.goodwy.commons.R.dimen.normal_margin)
+        val verticalPadding = resources.getDimensionPixelSize(com.goodwy.commons.R.dimen.smaller_margin)
+        val chipGap = resources.getDimensionPixelSize(com.goodwy.commons.R.dimen.small_margin)
+        val typeface = FontHelper.getTypeface(this)
+        val chipTextSize = getTextSize() * 0.85f
+
+        InboxCategory.entries.forEachIndexed { index, category ->
+            val isSelected = category == selectedCategory
+            val chip = TextView(this).apply {
+                text = ConversationActionHelper.getCategoryLabel(this@MainActivity, category)
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, chipTextSize)
+                setTypeface(typeface, if (isSelected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+                setTextColor(if (isSelected) contrastColor else textColor)
+                gravity = Gravity.CENTER
+                setPadding(horizontalPadding, verticalPadding, horizontalPadding, verticalPadding)
+                background = ResourcesCompat.getDrawable(resources, R.drawable.chip_pill_background, theme)?.mutate()?.apply {
+                    applyColorFilter(if (isSelected) primaryColor else chipInactiveBg)
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    if (index > 0) {
+                        marginStart = chipGap
+                    }
+                }
+                setOnClickListener {
+                    if (selectedCategory != category) {
+                        selectedCategory = category
+                        setupInboxCategoryChips()
+                        applyCategoryFilterAndDisplay(allLoadedConversations, lastLoadedCached)
+                    }
+                }
+            }
+            container.addView(chip)
+        }
+    }
+
     private fun setupConversations(
         conversations: ArrayList<Conversation>,
         cached: Boolean = false,
     ) {
+        allLoadedConversations = ArrayList(conversations)
+        lastLoadedCached = cached
+        applyCategoryFilterAndDisplay(allLoadedConversations, cached)
+    }
+
+    private fun applyCategoryFilterAndDisplay(
+        conversations: ArrayList<Conversation>,
+        cached: Boolean = false,
+    ) {
+        val activeCategory = if (config.showInboxCategories) selectedCategory else InboxCategory.ALL
+        val filteredConversations = if (activeCategory == InboxCategory.ALL) {
+            conversations
+        } else {
+            ArrayList(
+                conversations.filter { conv ->
+                    InboxCategoryEngine.matchesFilter(
+                        filter = activeCategory,
+                        title = conv.title,
+                        phoneNumber = conv.phoneNumber,
+                        snippet = conv.snippet,
+                        isGroupConversation = conv.isGroupConversation,
+                        isCompany = conv.isCompany,
+                        manualOverride = conv.category
+                    )
+                }
+            )
+        }
+
         val sortedConversations = if (config.unreadAtTop) {
-            conversations.sortedWith(
+            filteredConversations.sortedWith(
                 compareByDescending<Conversation> {
                     config.pinnedConversations.contains(it.threadId.toString())
                 }
@@ -527,7 +624,7 @@ class MainActivity : SimpleActivity() {
                     .thenByDescending { it.date }
             ).toMutableList() as ArrayList<Conversation>
         } else {
-            conversations.sortedWith(
+            filteredConversations.sortedWith(
                 compareByDescending<Conversation> {
                     config.pinnedConversations.contains(it.threadId.toString())
                 }
@@ -542,7 +639,7 @@ class MainActivity : SimpleActivity() {
             showOrHideProgress(conversations.isEmpty())
         } else {
             showOrHideProgress(false)
-            showOrHidePlaceholder(conversations.isEmpty())
+            showOrHidePlaceholder(sortedConversations.isEmpty())
         }
 
         try {
@@ -571,8 +668,13 @@ class MainActivity : SimpleActivity() {
     private fun showOrHidePlaceholder(show: Boolean) {
         binding.conversationsFastscroller.beGoneIf(show)
         binding.noConversationsPlaceholder.beVisibleIf(show)
-        binding.noConversationsPlaceholder.text = getString(R.string.no_conversations_found)
-        binding.noConversationsPlaceholder2.beVisibleIf(show)
+        val activeCategory = if (config.showInboxCategories) selectedCategory else InboxCategory.ALL
+        binding.noConversationsPlaceholder.text = if (activeCategory == InboxCategory.ALL) {
+            getString(R.string.no_conversations_found)
+        } else {
+            getString(R.string.no_conversations_in_category, ConversationActionHelper.getCategoryLabel(this, activeCategory))
+        }
+        binding.noConversationsPlaceholder2.beVisibleIf(show && activeCategory == InboxCategory.ALL)
     }
 
     private fun fadeOutSearch() {
@@ -698,14 +800,15 @@ class MainActivity : SimpleActivity() {
                 recipient = TextUtils.join(", ", participantNames)
             }
 
-            val phoneNumber = message.participants.firstOrNull()!!.phoneNumbers.firstOrNull()!!.normalizedNumber
+            val phoneNumber = message.participants.firstOrNull()?.phoneNumbers?.firstOrNull()?.normalizedNumber
+                ?: message.senderPhoneNumber
             val date = (message.date * 1000L).formatDateOrTime(
                 context = this,
                 hideTimeOnOtherDays = true,
                 showCurrentYear = true
             )
             val isCompany =
-                if (message.participants.size == 1) message.participants.first().isABusinessContact() else false
+                if (message.participants.size == 1) message.participants.firstOrNull()?.isABusinessContact() == true else false
 
             val searchResult = SearchResult(
                 messageId = message.id,

@@ -102,7 +102,7 @@
                 android:textSize="@dimen/big_text_size"
                 android:textDirection="locale"
                 android:textAlignment="viewStart"
-                app:layout_constraintEnd_toStartOf="@+id/conversationDate"
+                app:layout_constraintEnd_toStartOf="@+id/muteIndicator"
                 app:layout_constraintStart_toEndOf="@+id/conversationImage"
                 app:layout_constraintTop_toTopOf="parent"
                 tools:text="John"
@@ -193,6 +193,19 @@
                 tools:backgroundTint="@color/primary"
                 tools:text="8"
                 tools:ignore="SpUsage" />
+
+            <ImageView
+                android:id="@+id/muteIndicator"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:alpha="0.55"
+                android:contentDescription="@string/muted_conversation"
+                android:src="@drawable/ic_notifications_off_vector"
+                android:visibility="gone"
+                app:layout_constraintTop_toTopOf="@+id/conversationAddress"
+                app:layout_constraintBottom_toBottomOf="@+id/conversationAddress"
+                app:layout_constraintEnd_toStartOf="@+id/conversationDate"
+                tools:visibility="visible" />
 
             <com.goodwy.commons.views.MyTextView
                 android:id="@+id/conversationDate"

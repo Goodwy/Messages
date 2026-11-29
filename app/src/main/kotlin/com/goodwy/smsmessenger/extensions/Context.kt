@@ -34,6 +34,7 @@ import com.goodwy.commons.models.PhoneNumber
 import com.goodwy.commons.models.SimpleContact
 import com.goodwy.smsmessenger.R
 import com.goodwy.smsmessenger.databases.MessagesDatabase
+import com.goodwy.smsmessenger.domain.MuteStatePolicy
 import com.goodwy.smsmessenger.helpers.Config
 import com.goodwy.smsmessenger.helpers.FILE_SIZE_NONE
 import com.goodwy.smsmessenger.helpers.MAX_MESSAGE_LENGTH
@@ -1301,17 +1302,45 @@ fun Context.showReceivedMessageNotification(
     subscriptionId: Int?,
     contact: SimpleContact? = null
 ) {
-    Handler(Looper.getMainLooper()).post {
-        notificationHelper.showMessageNotification(
-            messageId = messageId,
-            address = address,
-            body = body,
-            threadId = threadId,
-            bitmap = bitmap,
-            sender = senderName,
-            subscriptionId = subscriptionId,
-            contact = contact
-        )
+    ensureBackgroundThread {
+        if (isConversationMuted(threadId)) {
+            return@ensureBackgroundThread
+        }
+        Handler(Looper.getMainLooper()).post {
+            notificationHelper.showMessageNotification(
+                messageId = messageId,
+                address = address,
+                body = body,
+                threadId = threadId,
+                bitmap = bitmap,
+                sender = senderName,
+                subscriptionId = subscriptionId,
+                contact = contact
+            )
+        }
+    }
+}
+
+fun Context.isConversationMuted(threadId: Long, nowMillis: Long = System.currentTimeMillis()): Boolean {
+    return try {
+        val mutedUntil = conversationsDB.getMutedUntil(threadId) ?: MuteStatePolicy.NOT_MUTED
+        MuteStatePolicy.isMuted(mutedUntil, nowMillis)
+    } catch (_: Exception) {
+        false
+    }
+}
+
+fun Context.updateConversationMutedUntil(threadId: Long, mutedUntil: Long) {
+    try {
+        conversationsDB.updateMutedUntil(threadId, mutedUntil)
+    } catch (_: Exception) {
+    }
+}
+
+fun Context.updateConversationCategory(threadId: Long, category: String) {
+    try {
+        conversationsDB.updateCategory(threadId, category)
+    } catch (_: Exception) {
     }
 }
 
@@ -1504,10 +1533,16 @@ fun Context.insertOrUpdateConversation(
     cachedConv: Conversation? = conversationsDB.getConversationWithThreadId(conversation.threadId),
 ) {
     var updatedConv = conversation
-    if (cachedConv != null && cachedConv.usesCustomTitle) {
+    if (cachedConv != null) {
+        if (cachedConv.usesCustomTitle) {
+            updatedConv = updatedConv.copy(
+                title = cachedConv.title,
+                usesCustomTitle = true
+            )
+        }
         updatedConv = updatedConv.copy(
-            title = cachedConv.title,
-            usesCustomTitle = true
+            category = cachedConv.category,
+            mutedUntil = cachedConv.mutedUntil
         )
     }
     conversationsDB.insertOrUpdate(updatedConv)

@@ -17,6 +17,7 @@ import com.goodwy.smsmessenger.extensions.getConversations
 import com.goodwy.smsmessenger.extensions.getLatestMMS
 import com.goodwy.smsmessenger.extensions.getNameFromAddress
 import com.goodwy.smsmessenger.extensions.insertOrUpdateConversation
+import com.goodwy.smsmessenger.extensions.isConversationMuted
 import com.goodwy.smsmessenger.extensions.notificationHelper
 import com.goodwy.smsmessenger.extensions.shouldUnarchive
 import com.goodwy.smsmessenger.extensions.showReceivedMessageNotification
@@ -50,16 +51,6 @@ class MmsReceiver : MmsReceivedReceiver() {
         ensureBackgroundThread {
             handleMmsMessage(context, mms, size, address)
         }
-
-        if (context.config.notifyTurnsOnScreen) {
-            val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-            @Suppress("DEPRECATION")
-            val wakelock = powerManager.newWakeLock(
-                PowerManager.SCREEN_DIM_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE,
-                "goodwy.messages:mms.receiver"
-            )
-            wakelock.acquire(3000)
-        }
     }
 
     override fun onError(context: Context, error: String) {
@@ -73,14 +64,19 @@ class MmsReceiver : MmsReceivedReceiver() {
         size: Int,
         address: String
     ) {
-        val glideBitmap = try {
-            Glide.with(context)
-                .asBitmap()
-                .load(mms.attachment!!.attachments.first().getUri())
-                .centerCrop()
-                .into(size, size)
-                .get()
-        } catch (_: Exception) {
+        val firstAttachmentUri = mms.attachment?.attachments?.firstOrNull()?.getUri()
+        val glideBitmap = if (firstAttachmentUri != null) {
+            try {
+                Glide.with(context)
+                    .asBitmap()
+                    .load(firstAttachmentUri)
+                    .centerCrop()
+                    .into(size, size)
+                    .get()
+            } catch (_: Exception) {
+                null
+            }
+        } else {
             null
         }
 
@@ -88,15 +84,26 @@ class MmsReceiver : MmsReceivedReceiver() {
             context.getNameFromAddress(address, it)
         }
 
-        context.showReceivedMessageNotification(
-            messageId = mms.id,
-            address = address,
-            senderName = senderName,
-            body = mms.body,
-            threadId = mms.threadId,
-            bitmap = glideBitmap,
-            subscriptionId = mms.subscriptionId
-        )
+        if (!context.isConversationMuted(mms.threadId)) {
+            if (context.config.notifyTurnsOnScreen) {
+                val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+                @Suppress("DEPRECATION")
+                val wakelock = powerManager.newWakeLock(
+                    PowerManager.SCREEN_DIM_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE,
+                    "goodwy.messages:mms.receiver"
+                )
+                wakelock.acquire(3000)
+            }
+            context.showReceivedMessageNotification(
+                messageId = mms.id,
+                address = address,
+                senderName = senderName,
+                body = mms.body,
+                threadId = mms.threadId,
+                bitmap = glideBitmap,
+                subscriptionId = mms.subscriptionId
+            )
+        }
 
         val conversation = context.getConversations(mms.threadId).firstOrNull() ?: return
         runCatching { context.insertOrUpdateConversation(conversation) }
