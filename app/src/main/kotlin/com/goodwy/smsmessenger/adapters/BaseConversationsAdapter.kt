@@ -42,8 +42,10 @@ import com.goodwy.commons.views.MyRecyclerView
 import com.goodwy.smsmessenger.R
 import com.goodwy.smsmessenger.activities.SimpleActivity
 import com.goodwy.smsmessenger.databinding.ItemConversationBinding
+import com.goodwy.smsmessenger.domain.MuteStatePolicy
 import com.goodwy.smsmessenger.extensions.config
 import com.goodwy.smsmessenger.extensions.deleteSmsDraft
+import com.goodwy.smsmessenger.extensions.formatConversationDisplayTitle
 import com.goodwy.smsmessenger.extensions.getAllDrafts
 import com.goodwy.smsmessenger.extensions.setWidth
 import com.goodwy.smsmessenger.helpers.*
@@ -208,7 +210,8 @@ abstract class BaseConversationsAdapter(
 
             swipeView.isSelected = selectedKeys.contains(conversation.hashCode())
 
-            val title = conversation.title
+            val rawTitle = conversation.title
+            val title = activity.formatConversationDisplayTitle(conversation)
             conversationAddress.apply {
                 text = title
                 setTextSize(TypedValue.COMPLEX_UNIT_PX, fontSize * 1.2f)
@@ -246,15 +249,19 @@ abstract class BaseConversationsAdapter(
             if (conversation.isBlocked) {
                 val colorRed = resources.getColor(R.color.red_call, activity.theme)
                 conversationChevron.applyColorFilter(colorRed)
+                muteIndicator.applyColorFilter(colorRed)
                 arrayListOf(conversationAddress, conversationBodyShort, conversationDate).forEach {
                     it.setTextColor(colorRed)
                 }
             } else {
                 conversationChevron.applyColorFilter(textColor)
+                muteIndicator.applyColorFilter(textColor)
                 arrayListOf(conversationAddress, conversationBodyShort, conversationDate).forEach {
                     it.setTextColor(textColor)
                 }
             }
+
+            muteIndicator.beVisibleIf(MuteStatePolicy.isMuted(conversation.mutedUntil, System.currentTimeMillis()))
 
             if (activity.config.unreadIndicatorPosition == UNREAD_INDICATOR_START) {
                 unreadCountBadge.beGone()
@@ -277,7 +284,7 @@ abstract class BaseConversationsAdapter(
             if (showContactThumbnails) {
                 val size = (root.context.pixels(com.goodwy.commons.R.dimen.normal_icon_size) * contactThumbnailsSize).toInt()
                 conversationImage.setHeightAndWidth(size)
-                if ((title == conversation.phoneNumber || conversation.isCompany) && conversation.photoUri == "") {
+                if ((rawTitle == conversation.phoneNumber || conversation.isCompany) && conversation.photoUri == "") {
                     val drawable =
                         if (conversation.isCompany) SimpleContactsHelper(activity).getColoredCompanyIcon(conversation.title)
                         else SimpleContactsHelper(activity).getColoredContactIcon(conversation.title)

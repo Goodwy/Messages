@@ -22,6 +22,8 @@ data class Conversation(
     @ColumnInfo(name = "unread_count") var unreadCount: Int = 0,
     @ColumnInfo(name = "is_company") var isCompany: Boolean = false,
     @ColumnInfo(name = "is_blocked") var isBlocked: Boolean = false,
+    @ColumnInfo(name = "category") var category: String = "",
+    @ColumnInfo(name = "muted_until") var mutedUntil: Long = 0L,
 ) {
 
     companion object {
@@ -43,7 +45,9 @@ data class Conversation(
                 old.isDeleted == new.isDeleted &&
                 old.unreadCount == new.unreadCount &&
                 old.isCompany == new.isCompany &&
-                old.isBlocked == new.isBlocked
+                old.isBlocked == new.isBlocked &&
+                old.category == new.category &&
+                old.mutedUntil == new.mutedUntil
         }
     }
 }

@@ -23,11 +23,11 @@ class CopyNumberReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             COPY_NUMBER -> {
-                val body = intent.getStringExtra(THREAD_TEXT)
+                val body = intent.getStringExtra(THREAD_TEXT) ?: return
                 val threadId = intent.getLongExtra(THREAD_ID, 0L)
                 context.notificationManager.cancel(threadId.hashCode())
                 ensureBackgroundThread {
-                    context.copyToClipboard(body!!)
+                    context.copyToClipboard(body)
                     context.markThreadMessagesRead(threadId)
                     context.conversationsDB.markRead(threadId)
                     refreshMessages()
@@ -35,12 +35,12 @@ class CopyNumberReceiver : BroadcastReceiver() {
                 }
             }
             COPY_NUMBER_AND_DELETE -> {
-                val body = intent.getStringExtra(THREAD_TEXT)
+                val body = intent.getStringExtra(THREAD_TEXT) ?: return
                 val threadId = intent.getLongExtra(THREAD_ID, 0L)
                 val messageId = intent.getLongExtra(MESSAGE_ID, 0L)
                 context.notificationManager.cancel(threadId.hashCode())
                 ensureBackgroundThread {
-                    context.copyToClipboard(body!!)
+                    context.copyToClipboard(body)
                     context.markThreadMessagesRead(threadId)
                     context.conversationsDB.markRead(threadId)
                     context.deleteMessage(messageId, false)

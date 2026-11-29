@@ -11,9 +11,11 @@ import android.graphics.Bitmap
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.RingtoneManager
+import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.core.app.RemoteInput
+import androidx.core.app.TaskStackBuilder
 import androidx.core.graphics.drawable.IconCompat
 import com.goodwy.commons.extensions.*
 import com.goodwy.commons.helpers.SimpleContactsHelper
@@ -23,6 +25,7 @@ import com.goodwy.smsmessenger.R
 import com.goodwy.smsmessenger.activities.MainActivity
 import com.goodwy.smsmessenger.activities.ThreadActivity
 import com.goodwy.smsmessenger.extensions.config
+import com.goodwy.smsmessenger.extensions.getContactLookupUriFromPhoneNumber
 import com.goodwy.smsmessenger.extensions.getOTPFromText
 import com.goodwy.smsmessenger.extensions.shortcutHelper
 import com.goodwy.smsmessenger.messaging.isShortCodeWithLetters
@@ -57,22 +60,13 @@ class NotificationHelper(private val context: Context) {
             val hasCustomNotifications =
                 context.config.customNotifications.contains(threadId.toString())
             val notificationChannelId =
-                if (hasCustomNotifications) threadId.toString() else NOTIFICATION_CHANNEL
+                if (hasCustomNotifications) getCustomNotificationChannelId(threadId) else NOTIFICATION_CHANNEL
             if (!hasCustomNotifications) {
                 createChannel(notificationChannelId, context.getString(R.string.channel_received_sms))
             }
 
             val notificationId = threadId.hashCode()
-            val contentIntent = Intent(context, ThreadActivity::class.java).apply {
-                putExtra(THREAD_ID, threadId)
-            }
-            val contentPendingIntent =
-                PendingIntent.getActivity(
-                    context,
-                    notificationId,
-                    contentIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
-                )
+            val contentPendingIntent = createThreadPendingIntent(threadId, notificationId)
 
             val markAsReadIntent = Intent(context, MarkAsReadReceiver::class.java).apply {
                 action = MARK_AS_READ
@@ -83,7 +77,7 @@ class NotificationHelper(private val context: Context) {
                     context,
                     notificationId,
                     markAsReadIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
 
             val deleteSmsIntent = Intent(context, DeleteSmsReceiver::class.java).apply {
@@ -95,7 +89,7 @@ class NotificationHelper(private val context: Context) {
                     context,
                     notificationId,
                     deleteSmsIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
 
             var replyAction: NotificationCompat.Action? = null
@@ -146,21 +140,29 @@ class NotificationHelper(private val context: Context) {
                 null
             }
 
+            val formattedSender = sender
+            val formattedFallback = senderCache
+            val senderPerson = buildSenderPerson(address, formattedSender ?: formattedFallback)
+
             val builder = NotificationCompat.Builder(context, notificationChannelId).apply {
                 when (context.config.lockScreenVisibilitySetting) {
                     LOCK_SCREEN_SENDER_MESSAGE -> {
                         setLargeIcon(largeIcon)
-                        setStyle(getMessagesStyle(address, body, notificationId, sender))
+                        setStyle(getMessagesStyle(address, body, notificationId, formattedSender, senderPerson))
                     }
 
                     LOCK_SCREEN_SENDER -> {
-                        setContentTitle(sender)
+                        setContentTitle(formattedSender)
                         setLargeIcon(largeIcon)
                         val summaryText = context.getString(R.string.new_message)
                         setStyle(
                             NotificationCompat.BigTextStyle().setSummaryText(summaryText).bigText(body)
                         )
                     }
+                }
+
+                if (senderPerson != null) {
+                    addPerson(senderPerson)
                 }
 
                 color = context.getProperPrimaryColor()
@@ -198,7 +200,7 @@ class NotificationHelper(private val context: Context) {
                 }
                 val textCopyNumber = context.getString(com.goodwy.commons.R.string.copy) + " \"${number}\""
                 val copyNumber =
-                    PendingIntent.getBroadcast(context, threadId.hashCode(), copyNumberIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
+                    PendingIntent.getBroadcast(context, threadId.hashCode(), copyNumberIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
                 builder.addAction(com.goodwy.commons.R.drawable.ic_copy_vector, textCopyNumber, copyNumber)
                     .setChannelId(notificationChannelId)
             }
@@ -238,21 +240,13 @@ class NotificationHelper(private val context: Context) {
         val hasCustomNotifications =
             context.config.customNotifications.contains(threadId.toString())
         val notificationChannelId =
-            if (hasCustomNotifications) threadId.toString() else NOTIFICATION_CHANNEL
+            if (hasCustomNotifications) getCustomNotificationChannelId(threadId) else NOTIFICATION_CHANNEL
         if (!hasCustomNotifications) {
             createChannel(notificationChannelId, context.getString(R.string.message_not_sent_short))
         }
 
         val notificationId = generateRandomId().hashCode()
-        val intent = Intent(context, ThreadActivity::class.java).apply {
-            putExtra(THREAD_ID, threadId)
-        }
-        val contentPendingIntent = PendingIntent.getActivity(
-            context,
-            notificationId,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
-        )
+        val contentPendingIntent = createThreadPendingIntent(threadId, notificationId)
 
         val summaryText =
             String.format(context.getString(R.string.message_sending_error), recipientName)
@@ -291,17 +285,53 @@ class NotificationHelper(private val context: Context) {
         }
     }
 
+    private fun createThreadPendingIntent(threadId: Long, requestCode: Int): PendingIntent {
+        val contentIntent = Intent(context, ThreadActivity::class.java).apply {
+            putExtra(THREAD_ID, threadId)
+        }
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        return if (context.config.returnToInboxFromNotification) {
+            TaskStackBuilder.create(context)
+                .addNextIntentWithParentStack(contentIntent)
+                .getPendingIntent(requestCode, flags)
+                ?: PendingIntent.getActivity(context, requestCode, contentIntent, flags)
+        } else {
+            PendingIntent.getActivity(context, requestCode, contentIntent, flags)
+        }
+    }
+
+    private fun buildSenderPerson(address: String, displayName: String?): Person? {
+        val trimmedAddress = address.trim()
+        val resolvedName = displayName?.takeIf { it.isNotBlank() } ?: trimmedAddress
+        if (resolvedName.isEmpty() && trimmedAddress.isEmpty()) return null
+
+        val lookupUri = if (trimmedAddress.isNotEmpty()) {
+            context.getContactLookupUriFromPhoneNumber(trimmedAddress)
+                ?: "tel:${Uri.encode(trimmedAddress)}"
+        } else {
+            null
+        }
+
+        return Person.Builder().apply {
+            setName(resolvedName)
+            if (trimmedAddress.isNotEmpty()) {
+                setKey(trimmedAddress)
+            }
+            if (!lookupUri.isNullOrEmpty()) {
+                setUri(lookupUri)
+            }
+        }.build()
+    }
+
     private fun getMessagesStyle(
         address: String,
         body: String,
         notificationId: Int,
-        name: String?
+        name: String?,
+        senderPerson: Person? = null
     ): NotificationCompat.MessagingStyle {
         val sender = if (name != null) {
-            Person.Builder()
-                .setName(name)
-                .setKey(address)
-                .build()
+            senderPerson ?: buildSenderPerson(address, name)
         } else {
             null
         }
@@ -341,7 +371,7 @@ class NotificationHelper(private val context: Context) {
             context,
             notificationId,
             intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
         val builder = NotificationCompat.Builder(context, notificationChannelId)

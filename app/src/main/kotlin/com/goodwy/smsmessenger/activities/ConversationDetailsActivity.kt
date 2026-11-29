@@ -14,26 +14,43 @@ import android.text.TextUtils
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.drawable.DrawableCompat
+import androidx.core.graphics.drawable.toDrawable
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
 import com.goodwy.commons.dialogs.ConfirmationDialog
 import com.goodwy.commons.extensions.*
 import com.goodwy.commons.helpers.*
 import com.goodwy.commons.models.SimpleContact
+import com.goodwy.smsmessenger.R
 import com.goodwy.smsmessenger.adapters.ContactsAdapter
+import com.goodwy.smsmessenger.adapters.SharedContentAdapter
+import com.goodwy.smsmessenger.adapters.SharedContentItem
+import com.goodwy.smsmessenger.adapters.StarredMessageItem
+import com.goodwy.smsmessenger.adapters.StarredMessagesAdapter
 import com.goodwy.smsmessenger.databinding.ActivityConversationDetailsBinding
 import com.goodwy.smsmessenger.dialogs.RenameConversationDialog
+import com.goodwy.smsmessenger.domain.MuteStatePolicy
+import com.goodwy.smsmessenger.domain.OfflineLinkMetadata
 import com.goodwy.smsmessenger.extensions.*
 import com.goodwy.smsmessenger.helpers.*
 import com.goodwy.smsmessenger.messaging.isShortCodeWithLetters
 import com.goodwy.smsmessenger.models.Conversation
-import androidx.core.graphics.drawable.toDrawable
 
 class ConversationDetailsActivity : SimpleActivity() {
+
+    private enum class GalleryTab { MEDIA, FILES, LINKS }
 
     private var threadId: Long = 0L
     private var conversation: Conversation? = null
     private lateinit var participants: ArrayList<SimpleContact>
 
     private var buttonBg = Color.WHITE
+    private var sharedMediaItems: List<SharedContentItem.Media> = emptyList()
+    private var sharedFileItems: List<SharedContentItem.FileItem> = emptyList()
+    private var sharedLinkItems: List<SharedContentItem.Link> = emptyList()
+    private var selectedGalleryTab: GalleryTab = GalleryTab.MEDIA
+    private var sharedContentAdapter: SharedContentAdapter? = null
+    private var starredMessagesAdapter: StarredMessagesAdapter? = null
 
     private val binding by viewBinding(ActivityConversationDetailsBinding::inflate)
 
@@ -60,6 +77,9 @@ class ConversationDetailsActivity : SimpleActivity() {
                 setupParticipants()
                 updateButton()
                 setupCustomNotifications()
+                setupMuteAndCategory()
+                setupStarredMessages()
+                setupSharedContent()
             }
         }
     }
@@ -127,6 +147,9 @@ class ConversationDetailsActivity : SimpleActivity() {
         binding.membersHeading.setTextColor(primaryColor)
         updateBackgroundColors()
         setupMenu()
+        if (starredMessagesAdapter != null && threadId > 0L) {
+            loadStarredMessages()
+        }
     }
 
     private fun updateBackgroundColors() {
@@ -149,11 +172,12 @@ class ConversationDetailsActivity : SimpleActivity() {
             arrayOf(
                 oneButton, threeButton, fourButton,
                 membersWrapper, conversationNumberContainer, conversationBirthdaysContainer,
-                customNotificationsHolder, blockButton
+                customNotificationsHolder, conversationCategoryHolder, starredMessagesHolder, sharedContentHolder, blockButton
             ).forEach {
                 it.background.setTint(buttonBg)
             }
         }
+        updateGalleryTabStyles()
     }
 
     private fun setupCustomNotifications() = binding.apply {
@@ -188,9 +212,250 @@ class ConversationDetailsActivity : SimpleActivity() {
         customNotificationsButtonHolder.setOnClickListener {
             Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
                 putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-                putExtra(Settings.EXTRA_CHANNEL_ID, threadId.hashCode().toString())
+                putExtra(Settings.EXTRA_CHANNEL_ID, getCustomNotificationChannelId(threadId))
                 startActivity(this)
             }
+        }
+    }
+
+    private fun setupMuteAndCategory() = binding.apply {
+        val textColor = getProperTextColor()
+        val primaryColor = getProperPrimaryColor()
+        muteNotificationsChevron.setColorFilter(textColor)
+        conversationCategoryChevron.setColorFilter(textColor)
+        conversationCategoryValue.setTextColor(primaryColor)
+
+        val updateMuteText = {
+            muteNotificationsStatus.text = ConversationActionHelper.formatMuteStatus(
+                context = this@ConversationDetailsActivity,
+                mutedUntil = conversation?.mutedUntil ?: 0L
+            )
+        }
+        updateMuteText()
+
+        muteNotificationsHolder.setOnClickListener {
+            val isMuted = MuteStatePolicy.isMuted(conversation?.mutedUntil ?: 0L)
+            ConversationActionHelper.showMuteDurationDialog(
+                activity = this@ConversationDetailsActivity,
+                threadIds = listOf(threadId),
+                isCurrentlyMuted = isMuted
+            ) { newMutedUntil ->
+                conversation = conversation?.copy(mutedUntil = newMutedUntil)
+                updateMuteText()
+            }
+        }
+
+        val updateCategoryText = {
+            conversationCategoryValue.text = ConversationActionHelper.getManualCategoryLabel(
+                context = this@ConversationDetailsActivity,
+                storageKey = conversation?.category ?: ""
+            )
+        }
+        updateCategoryText()
+
+        conversationCategoryHolder.setOnClickListener {
+            ConversationActionHelper.showCategoryPickerDialog(
+                activity = this@ConversationDetailsActivity,
+                threadIds = listOf(threadId),
+                currentManualKey = conversation?.category ?: ""
+            ) { newCategoryKey ->
+                conversation = conversation?.copy(category = newCategoryKey)
+                updateCategoryText()
+            }
+        }
+    }
+
+    private fun setupStarredMessages() {
+        val adapter = StarredMessagesAdapter(
+            activity = this,
+            showThreadHeader = false,
+            onItemClick = { item ->
+                Intent(this, ThreadActivity::class.java).apply {
+                    putExtra(THREAD_ID, item.message.threadId)
+                    putExtra(THREAD_TITLE, item.threadTitle)
+                    putExtra(SEARCHED_MESSAGE_ID, item.message.id)
+                    startActivity(this)
+                }
+            },
+            onUnstarClick = { item ->
+                ensureBackgroundThread {
+                    setMessageStarred(item.message.id, false)
+                    refreshMessages()
+                    runOnUiThread {
+                        starredMessagesAdapter?.removeMessageById(item.message.id)
+                        updateStarredMessagesVisibility()
+                        toast(R.string.message_unstarred)
+                    }
+                }
+            }
+        )
+        starredMessagesAdapter = adapter
+        binding.starredMessagesRecyclerview.layoutManager = LinearLayoutManager(this)
+        binding.starredMessagesRecyclerview.adapter = adapter
+        loadStarredMessages()
+    }
+
+    private fun loadStarredMessages() {
+        ensureBackgroundThread {
+            val starred = try {
+                messagesDB.getStarredThreadMessages(threadId)
+            } catch (_: Exception) {
+                emptyList()
+            }
+            val title = conversation?.title?.ifBlank { conversation?.phoneNumber.orEmpty() }
+                ?: participants.getThreadTitle()
+            val isGroup = conversation?.isGroupConversation == true || participants.size > 1
+            val items = starred.map { message ->
+                StarredMessageItem(
+                    message = message,
+                    threadTitle = title,
+                    isGroupThread = isGroup
+                )
+            }
+            runOnUiThread {
+                starredMessagesAdapter?.submitItems(items)
+                updateStarredMessagesVisibility()
+            }
+        }
+    }
+
+    private fun updateStarredMessagesVisibility() {
+        val count = starredMessagesAdapter?.itemCount ?: 0
+        val headingBase = getString(R.string.starred_messages)
+        binding.starredMessagesHeading.text = if (count > 0) "$headingBase ($count)" else headingBase
+        binding.starredMessagesRecyclerview.beVisibleIf(count > 0)
+        binding.starredMessagesEmpty.beVisibleIf(count == 0)
+    }
+
+    private fun setupSharedContent() {
+        val adapter = SharedContentAdapter(this)
+        sharedContentAdapter = adapter
+        binding.sharedContentRecyclerview.adapter = adapter
+
+        binding.sharedTabMedia.setOnClickListener { selectGalleryTab(GalleryTab.MEDIA) }
+        binding.sharedTabFiles.setOnClickListener { selectGalleryTab(GalleryTab.FILES) }
+        binding.sharedTabLinks.setOnClickListener { selectGalleryTab(GalleryTab.LINKS) }
+        updateGalleryTabStyles()
+
+        ensureBackgroundThread {
+            val threadMessages = try {
+                if (config.useRecycleBin) {
+                    messagesDB.getNonRecycledThreadMessages(threadId)
+                } else {
+                    messagesDB.getThreadMessages(threadId)
+                }
+            } catch (_: Exception) {
+                emptyList()
+            }.sortedByDescending { it.date }
+
+            val media = ArrayList<SharedContentItem.Media>()
+            val files = ArrayList<SharedContentItem.FileItem>()
+            val links = ArrayList<SharedContentItem.Link>()
+            val seenUrls = HashSet<String>()
+
+            for (msg in threadMessages) {
+                val dateMillis = msg.millis()
+                msg.attachment?.attachments?.forEach { attachment ->
+                    val mime = attachment.mimetype
+                    val uri = attachment.getUri()
+                    if (mime.isImageMimeType() || mime.isVideoMimeType()) {
+                        media.add(
+                            SharedContentItem.Media(
+                                uri = uri,
+                                mimetype = mime,
+                                filename = attachment.filename,
+                                dateMillis = dateMillis,
+                                isVideo = mime.isVideoMimeType()
+                            )
+                        )
+                    } else {
+                        files.add(
+                            SharedContentItem.FileItem(
+                                uri = uri,
+                                mimetype = mime,
+                                filename = attachment.filename,
+                                dateMillis = dateMillis
+                            )
+                        )
+                    }
+                }
+
+                if (msg.body.isNotBlank()) {
+                    OfflineLinkMetadata.extractUrls(msg.body).forEach { url ->
+                        if (seenUrls.add(url)) {
+                            val preview = OfflineLinkMetadata.parse(url)
+                            if (preview != null) {
+                                links.add(SharedContentItem.Link(preview = preview, dateMillis = dateMillis))
+                            }
+                        }
+                    }
+                }
+            }
+
+            runOnUiThread {
+                sharedMediaItems = media
+                sharedFileItems = files
+                sharedLinkItems = links
+                updateGalleryTabLabels()
+                selectGalleryTab(selectedGalleryTab)
+            }
+        }
+    }
+
+    private fun updateGalleryTabLabels() = binding.apply {
+        val mediaBase = getString(R.string.gallery_tab_media)
+        val filesBase = getString(R.string.gallery_tab_files)
+        val linksBase = getString(R.string.gallery_tab_links)
+        sharedTabMedia.text = if (sharedMediaItems.isNotEmpty()) "$mediaBase (${sharedMediaItems.size})" else mediaBase
+        sharedTabFiles.text = if (sharedFileItems.isNotEmpty()) "$filesBase (${sharedFileItems.size})" else filesBase
+        sharedTabLinks.text = if (sharedLinkItems.isNotEmpty()) "$linksBase (${sharedLinkItems.size})" else linksBase
+    }
+
+    private fun selectGalleryTab(tab: GalleryTab) {
+        selectedGalleryTab = tab
+        updateGalleryTabStyles()
+        val adapter = sharedContentAdapter ?: return
+
+        when (tab) {
+            GalleryTab.MEDIA -> {
+                binding.sharedContentRecyclerview.layoutManager = GridLayoutManager(this, 3)
+                adapter.submitItems(sharedMediaItems)
+                binding.sharedContentRecyclerview.beVisibleIf(sharedMediaItems.isNotEmpty())
+                binding.sharedContentEmpty.beVisibleIf(sharedMediaItems.isEmpty())
+                binding.sharedContentEmpty.setText(R.string.no_shared_media)
+            }
+            GalleryTab.FILES -> {
+                binding.sharedContentRecyclerview.layoutManager = LinearLayoutManager(this)
+                adapter.submitItems(sharedFileItems)
+                binding.sharedContentRecyclerview.beVisibleIf(sharedFileItems.isNotEmpty())
+                binding.sharedContentEmpty.beVisibleIf(sharedFileItems.isEmpty())
+                binding.sharedContentEmpty.setText(R.string.no_shared_files)
+            }
+            GalleryTab.LINKS -> {
+                binding.sharedContentRecyclerview.layoutManager = LinearLayoutManager(this)
+                adapter.submitItems(sharedLinkItems)
+                binding.sharedContentRecyclerview.beVisibleIf(sharedLinkItems.isNotEmpty())
+                binding.sharedContentEmpty.beVisibleIf(sharedLinkItems.isEmpty())
+                binding.sharedContentEmpty.setText(R.string.no_shared_links)
+            }
+        }
+    }
+
+    private fun updateGalleryTabStyles() {
+        val primaryColor = getProperPrimaryColor()
+        val inactiveBg = getProperBackgroundColor()
+        val textColor = getProperTextColor()
+        val tabs = listOf(
+            GalleryTab.MEDIA to binding.sharedTabMedia,
+            GalleryTab.FILES to binding.sharedTabFiles,
+            GalleryTab.LINKS to binding.sharedTabLinks
+        )
+        tabs.forEach { (tab, view) ->
+            val isSelected = tab == selectedGalleryTab
+            val bg = ResourcesCompat.getDrawable(resources, R.drawable.chip_pill_background, theme)?.mutate()
+            bg?.applyColorFilter(if (isSelected) primaryColor else inactiveBg)
+            view.background = bg
+            view.setTextColor(if (isSelected) primaryColor.getContrastColor() else textColor)
         }
     }
 
@@ -202,7 +467,7 @@ class ConversationDetailsActivity : SimpleActivity() {
             .setLegacyStreamType(AudioManager.STREAM_NOTIFICATION)
             .build()
 
-        NotificationChannel(threadId.hashCode().toString(), name, NotificationManager.IMPORTANCE_HIGH).apply {
+        NotificationChannel(getCustomNotificationChannelId(threadId), name, NotificationManager.IMPORTANCE_HIGH).apply {
             setBypassDnd(false)
             enableLights(true)
             setSound(
@@ -215,7 +480,7 @@ class ConversationDetailsActivity : SimpleActivity() {
     }
 
     private fun removeNotificationChannel() {
-        notificationManager.deleteNotificationChannel(threadId.hashCode().toString())
+        notificationManager.deleteNotificationChannel(getCustomNotificationChannelId(threadId))
     }
 
     private fun setupTextViews() {
@@ -290,21 +555,26 @@ class ConversationDetailsActivity : SimpleActivity() {
             }
         }
 
+        val displayTitle = conversation?.let { formatConversationDisplayTitle(it) }
+            ?: formatDisplayContactOrNumber(threadTitle, isGroup = participants.size > 1)
         binding.topConversationDetails.conversationDetailsName.apply {
-            text = threadTitle
+            text = displayTitle
             setTextColor(getProperTextColor())
             setOnClickListener {
                 if (conversation != null) {
-                    RenameConversationDialog(this@ConversationDetailsActivity, conversation!!) { title ->
-                        text = title
+                    RenameConversationDialog(this@ConversationDetailsActivity, conversation!!) { newTitle ->
                         ensureBackgroundThread {
-                            conversation = renameConversation(conversation!!, newTitle = title)
+                            val renamed = renameConversation(conversation!!, newTitle = newTitle)
+                            conversation = renamed
+                            runOnUiThread {
+                                text = formatConversationDisplayTitle(renamed)
+                            }
                         }
                     }
                 }
             }
             setOnLongClickListener {
-                copyToClipboard(threadTitle)
+                copyToClipboard(displayTitle)
                 true
             }
         }
@@ -329,7 +599,7 @@ class ConversationDetailsActivity : SimpleActivity() {
                 conversationNumberContainer.setOnClickListener {
                     copyToClipboard(address)
                 }
-                conversationNumber.text = address
+                conversationNumber.text = formatDisplayPhoneNumber(address)
                 conversationNumber.setTextColor(primaryColor)
 
                 getContactFromAddress(address) { simpleContact ->

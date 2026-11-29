@@ -62,4 +62,13 @@ interface ConversationsDao {
 
     @Query("UPDATE conversations SET is_blocked = 1 WHERE thread_id = :threadId")
     fun isBlock(threadId: Long)
+
+    @Query("UPDATE conversations SET category = :category WHERE thread_id = :threadId")
+    fun updateCategory(threadId: Long, category: String)
+
+    @Query("UPDATE conversations SET muted_until = :mutedUntil WHERE thread_id = :threadId")
+    fun updateMutedUntil(threadId: Long, mutedUntil: Long)
+
+    @Query("SELECT muted_until FROM conversations WHERE thread_id = :threadId")
+    fun getMutedUntil(threadId: Long): Long?
 }
