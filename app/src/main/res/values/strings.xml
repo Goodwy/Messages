@@ -196,11 +196,6 @@
     <string name="no_shared_files">No shared files</string>
     <string name="no_shared_links">No shared links</string>
 
-    <string name="return_to_inbox_from_notification">Return to inbox from notification</string>
-    <string name="show_group_sender_names">Show sender names in group chats</string>
-    <string name="format_phone_numbers">Format phone numbers consistently</string>
-    <string name="display_last_name_first">Display last name first</string>
-
     <!-- Starred Messages (#31) -->
     <string name="starred_messages">Starred messages</string>
     <string name="star_message">Star message</string>
@@ -209,4 +204,19 @@
     <string name="message_unstarred">Message unstarred</string>
     <string name="no_starred_messages">No starred messages yet. Long-press or tap a message to star it.</string>
     <string name="no_starred_messages_in_conversation">No starred messages in this conversation</string>
+
+    <!-- Settings Backup & Restore (#87) -->
+    <string name="settings_backup_restore">Settings backup</string>
+    <string name="export_settings">Export settings</string>
+    <string name="import_settings">Import settings</string>
+    <string name="settings_exported_successfully">Settings exported successfully</string>
+    <string name="settings_export_failed">Failed to export settings</string>
+    <string name="settings_imported_successfully">Settings restored (%d thread overrides applied)</string>
+    <string name="settings_import_failed">Invalid or unreadable settings backup file</string>
+
+    <!-- Group Sender Names, Phone Formatting, Last Name First & Notification Navigation (#109, #76, #104, #88) -->
+    <string name="show_group_sender_names">Show sender names in group chats</string>
+    <string name="format_phone_numbers">Format phone numbers consistently</string>
+    <string name="display_last_name_first">Display last name first</string>
+    <string name="return_to_inbox_from_notification">Return to inbox from notification</string>
 </resources>

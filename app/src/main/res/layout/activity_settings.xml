@@ -1429,6 +1429,44 @@
                             android:contentDescription="@string/import_messages"/>
 
                     </RelativeLayout>
+
+                    <RelativeLayout
+                        android:id="@+id/settings_export_settings_holder"
+                        style="@style/SettingsHolderSwitchStyle">
+
+                        <com.goodwy.commons.views.MyTextView
+                            android:id="@+id/settings_export_settings_label"
+                            style="@style/SettingsTextLabelStyle"
+                            android:layout_centerVertical="true"
+                            android:text="@string/export_settings" />
+
+                        <ImageView
+                            android:id="@+id/settings_export_settings_chevron"
+                            style="@style/SettingsChevronStyle"
+                            android:layout_alignParentEnd="true"
+                            android:layout_centerVertical="true"
+                            android:contentDescription="@string/export_settings"/>
+
+                    </RelativeLayout>
+
+                    <RelativeLayout
+                        android:id="@+id/settings_import_settings_holder"
+                        style="@style/SettingsHolderSwitchStyle">
+
+                        <com.goodwy.commons.views.MyTextView
+                            android:id="@+id/settings_import_settings_label"
+                            style="@style/SettingsTextLabelStyle"
+                            android:layout_centerVertical="true"
+                            android:text="@string/import_settings" />
+
+                        <ImageView
+                            android:id="@+id/settings_import_settings_chevron"
+                            style="@style/SettingsChevronStyle"
+                            android:layout_alignParentEnd="true"
+                            android:layout_centerVertical="true"
+                            android:contentDescription="@string/import_settings"/>
+
+                    </RelativeLayout>
                 </LinearLayout>
             </androidx.cardview.widget.CardView>
 

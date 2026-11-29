@@ -237,10 +237,6 @@ class Config(context: Context) : BaseConfig(context) {
         get() = prefs.getBoolean(ENABLE_OFFLINE_LINK_PREVIEWS, false)
         set(enableOfflineLinkPreviews) = prefs.edit { putBoolean(ENABLE_OFFLINE_LINK_PREVIEWS, enableOfflineLinkPreviews) }
 
-    var returnToInboxFromNotification: Boolean
-        get() = prefs.getBoolean(RETURN_TO_INBOX_FROM_NOTIFICATION, true)
-        set(returnToInboxFromNotification) = prefs.edit { putBoolean(RETURN_TO_INBOX_FROM_NOTIFICATION, returnToInboxFromNotification) }
-
     var showGroupSenderNames: Boolean
         get() = prefs.getBoolean(SHOW_GROUP_SENDER_NAMES, true)
         set(showGroupSenderNames) = prefs.edit { putBoolean(SHOW_GROUP_SENDER_NAMES, showGroupSenderNames) }
@@ -248,4 +244,8 @@ class Config(context: Context) : BaseConfig(context) {
     var displayLastNameFirst: Boolean
         get() = prefs.getBoolean(DISPLAY_LAST_NAME_FIRST, false)
         set(displayLastNameFirst) = prefs.edit { putBoolean(DISPLAY_LAST_NAME_FIRST, displayLastNameFirst) }
+
+    var returnToInboxFromNotification: Boolean
+        get() = prefs.getBoolean(RETURN_TO_INBOX_FROM_NOTIFICATION, true)
+        set(returnToInboxFromNotification) = prefs.edit { putBoolean(RETURN_TO_INBOX_FROM_NOTIFICATION, returnToInboxFromNotification) }
 }

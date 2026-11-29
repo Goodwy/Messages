@@ -56,6 +56,40 @@ class SettingsActivity : SimpleActivity() {
             }
         }
 
+    private val exportSettingsDocument =
+        registerForActivityResult(ActivityResultContracts.CreateDocument(messagesFileType)) { uri ->
+            if (uri != null) {
+                toast(com.goodwy.commons.R.string.exporting)
+                ensureBackgroundThread {
+                    val result = SettingsBackupHelper.exportToUri(this, uri)
+                    runOnUiThread {
+                        if (result.isSuccess) {
+                            toast(R.string.settings_exported_successfully)
+                        } else {
+                            toast(R.string.settings_export_failed)
+                        }
+                    }
+                }
+            }
+        }
+
+    private val importSettingsDocument =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                ensureBackgroundThread {
+                    val result = SettingsBackupHelper.importFromUri(this, uri)
+                    runOnUiThread {
+                        result.onSuccess { appliedOverrides ->
+                            toast(getString(R.string.settings_imported_successfully, appliedOverrides))
+                            refreshAllPreferenceViews()
+                        }.onFailure {
+                            toast(R.string.settings_import_failed)
+                        }
+                    }
+                }
+            }
+        }
+
     private val binding by viewBinding(ActivitySettingsBinding::inflate)
 
     private val productIdX1 = BuildConfig.PRODUCT_ID_X1
@@ -105,6 +139,71 @@ class SettingsActivity : SimpleActivity() {
         super.onResume()
         setupTopAppBar(binding.settingsAppbar, NavigationIcon.Arrow)
 
+        refreshAllPreferenceViews()
+        updateTextColors(binding.settingsNestedScrollview)
+
+        if (blockedNumbersAtPause != -1 && blockedNumbersAtPause != getBlockedNumbers().hashCode()) {
+            refreshConversations()
+        }
+
+        binding.apply {
+            val properPrimaryColor = getProperPrimaryColor()
+            arrayOf(
+                settingsAppearanceLabel,
+                settingsGeneralLabel,
+                settingsNotificationsLabel,
+                settingsMessagesLabel,
+                settingsOutgoingMessagesLabel,
+                settingsTopAppBarLabel,
+                settingsListViewLabel,
+                settingsSwipeGesturesLabel,
+                settingsArchivedMessagesLabel,
+                settingsRecycleBinLabel,
+                settingsSecurityLabel,
+                settingsBackupsLabel,
+                settingsOtherLabel
+            ).forEach {
+                it.setTextColor(properPrimaryColor)
+            }
+
+            val surfaceColor = getSurfaceColor()
+            arrayOf(
+                settingsColorCustomizationHolder,
+                settingsGeneralHolder,
+                settingsNotificationsHolder,
+                settingsMessagesHolder,
+                settingsOutgoingMessagesHolder,
+                settingsTopAppBarHolder,
+                settingsListViewHolder,
+                settingsSwipeGesturesHolder,
+                settingsRecycleBinHolder,
+                settingsArchivedMessagesHolder,
+                settingsSecurityHolder,
+                settingsBackupsHolder,
+                settingsOtherHolder
+            ).forEach {
+                it.setCardBackgroundColor(surfaceColor)
+            }
+
+            val properTextColor = getProperTextColor()
+            arrayOf(
+                settingsCustomizeColorsChevron,
+                settingsManageBlockedNumbersChevron,
+                settingsManageBlockedKeywordsChevron,
+                settingsCustomizeNotificationsChevron,
+                settingsImportMessagesChevron,
+                settingsExportMessagesChevron,
+                settingsExportSettingsChevron,
+                settingsImportSettingsChevron,
+                settingsTipJarChevron,
+                settingsAboutChevron
+            ).forEach {
+                it.applyColorFilter(properTextColor)
+            }
+        }
+    }
+
+    private fun refreshAllPreferenceViews() {
         setupPurchaseThankYou()
 
         setupCustomizeColors()
@@ -185,68 +284,11 @@ class SettingsActivity : SimpleActivity() {
 
         setupMessagesExport()
         setupMessagesImport()
+        setupSettingsExport()
+        setupSettingsImport()
 
         setupTipJar()
         setupAbout()
-        updateTextColors(binding.settingsNestedScrollview)
-
-        if (blockedNumbersAtPause != -1 && blockedNumbersAtPause != getBlockedNumbers().hashCode()) {
-            refreshConversations()
-        }
-
-        binding.apply {
-            val properPrimaryColor = getProperPrimaryColor()
-            arrayOf(
-                settingsAppearanceLabel,
-                settingsGeneralLabel,
-                settingsNotificationsLabel,
-                settingsMessagesLabel,
-                settingsOutgoingMessagesLabel,
-                settingsTopAppBarLabel,
-                settingsListViewLabel,
-                settingsSwipeGesturesLabel,
-                settingsArchivedMessagesLabel,
-                settingsRecycleBinLabel,
-                settingsSecurityLabel,
-                settingsBackupsLabel,
-                settingsOtherLabel
-            ).forEach {
-                it.setTextColor(properPrimaryColor)
-            }
-
-            val surfaceColor = getSurfaceColor()
-            arrayOf(
-                settingsColorCustomizationHolder,
-                settingsGeneralHolder,
-                settingsNotificationsHolder,
-                settingsMessagesHolder,
-                settingsOutgoingMessagesHolder,
-                settingsTopAppBarHolder,
-                settingsListViewHolder,
-                settingsSwipeGesturesHolder,
-                settingsRecycleBinHolder,
-                settingsArchivedMessagesHolder,
-                settingsSecurityHolder,
-                settingsBackupsHolder,
-                settingsOtherHolder
-            ).forEach {
-                it.setCardBackgroundColor(surfaceColor)
-            }
-
-            val properTextColor = getProperTextColor()
-            arrayOf(
-                settingsCustomizeColorsChevron,
-                settingsManageBlockedNumbersChevron,
-                settingsManageBlockedKeywordsChevron,
-                settingsCustomizeNotificationsChevron,
-                settingsImportMessagesChevron,
-                settingsExportMessagesChevron,
-                settingsTipJarChevron,
-                settingsAboutChevron
-            ).forEach {
-                it.applyColorFilter(properTextColor)
-            }
-        }
     }
 
     private fun setupMessagesExport() {
@@ -260,6 +302,26 @@ class SettingsActivity : SimpleActivity() {
     private fun setupMessagesImport() {
         binding.settingsImportMessagesHolder.setOnClickListener {
             getContent.launch(messageImportFileTypes.toTypedArray())
+        }
+    }
+
+    private fun setupSettingsExport() {
+        binding.settingsExportSettingsHolder.setOnClickListener {
+            val fileName = "messages_settings_${getCurrentFormattedDateTime()}.json"
+            exportSettingsDocument.launch(fileName)
+        }
+    }
+
+    private fun setupSettingsImport() {
+        binding.settingsImportSettingsHolder.setOnClickListener {
+            val mimeTypes = buildList {
+                add("application/json")
+                add("text/plain")
+                if (!isQPlus()) {
+                    add("application/octet-stream")
+                }
+            }
+            importSettingsDocument.launch(mimeTypes.toTypedArray())
         }
     }
 

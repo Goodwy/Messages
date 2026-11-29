@@ -71,4 +71,7 @@ interface ConversationsDao {
 
     @Query("SELECT muted_until FROM conversations WHERE thread_id = :threadId")
     fun getMutedUntil(threadId: Long): Long?
+
+    @Query("SELECT * FROM conversations")
+    fun getAll(): List<Conversation>
 }

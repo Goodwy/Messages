@@ -25,6 +25,7 @@ import com.goodwy.smsmessenger.R
 import com.goodwy.smsmessenger.activities.MainActivity
 import com.goodwy.smsmessenger.activities.ThreadActivity
 import com.goodwy.smsmessenger.extensions.config
+import com.goodwy.smsmessenger.extensions.formatDisplayContactOrNumber
 import com.goodwy.smsmessenger.extensions.getContactLookupUriFromPhoneNumber
 import com.goodwy.smsmessenger.extensions.getOTPFromText
 import com.goodwy.smsmessenger.extensions.shortcutHelper
@@ -140,8 +141,8 @@ class NotificationHelper(private val context: Context) {
                 null
             }
 
-            val formattedSender = sender
-            val formattedFallback = senderCache
+            val formattedSender = sender?.let { context.formatDisplayContactOrNumber(it) }
+            val formattedFallback = senderCache?.let { context.formatDisplayContactOrNumber(it) }
             val senderPerson = buildSenderPerson(address, formattedSender ?: formattedFallback)
 
             val builder = NotificationCompat.Builder(context, notificationChannelId).apply {
