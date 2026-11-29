@@ -41,6 +41,7 @@ import android.widget.LinearLayout.LayoutParams
 import android.widget.RelativeLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.annotation.StringRes
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.net.toUri
@@ -70,6 +71,7 @@ import com.goodwy.smsmessenger.databinding.ItemSelectedContactBinding
 import com.goodwy.smsmessenger.dialogs.InvalidNumberDialog
 import com.goodwy.smsmessenger.dialogs.RenameConversationDialog
 import com.goodwy.smsmessenger.dialogs.ScheduleMessageDialog
+import com.goodwy.smsmessenger.domain.ActiveThreadTracker
 import com.goodwy.smsmessenger.domain.MuteStatePolicy
 import com.goodwy.smsmessenger.domain.PendingOutgoingMessage
 import com.goodwy.smsmessenger.domain.ReactionCandidateMessage
@@ -182,6 +184,32 @@ class ThreadActivity : SimpleActivity() {
         setupAttachmentPickerView()
         hideAttachmentPicker()
         maybeSetupRecycleBinView()
+        setupNotificationBackNavigation()
+    }
+
+    private fun setupNotificationBackNavigation() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (binding.messageHolder.attachmentPickerHolder.isVisible()) {
+                    hideAttachmentPicker()
+                    return
+                }
+                if (config.returnToInboxFromNotification && isTaskRoot) {
+                    navigateToInboxAndFinish()
+                    return
+                }
+                isEnabled = false
+                onBackPressedDispatcher.onBackPressed()
+            }
+        })
+    }
+
+    private fun navigateToInboxAndFinish() {
+        Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            startActivity(this)
+        }
+        finish()
     }
 
     override fun onResume() {
@@ -200,10 +228,18 @@ class ThreadActivity : SimpleActivity() {
             toolbar = binding.threadToolbar,
             toolbarNavigationIcon = NavigationIcon.Arrow,
         )
+        binding.threadToolbar.setNavigationOnClickListener {
+            if (config.returnToInboxFromNotification && isTaskRoot) {
+                navigateToInboxAndFinish()
+            } else {
+                finish()
+            }
+        }
         updateToolbarColors(binding.threadToolbar, topBarColor, useOverflowIcon = false)
         binding.threadToolbar.setBackgroundColor(topBarColor)
 
         isActivityVisible = true
+        ActiveThreadTracker.onThreadResumed(threadId)
 
         notificationManager.cancel(threadId.hashCode())
 
@@ -249,6 +285,7 @@ class ThreadActivity : SimpleActivity() {
 
     override fun onPause() {
         flushPendingUndoSends()
+        ActiveThreadTracker.onThreadPaused(threadId)
         super.onPause()
         saveDraftMessage()
         bus?.post(Events.RefreshConversations())
@@ -273,6 +310,7 @@ class ThreadActivity : SimpleActivity() {
     override fun onDestroy() {
         undoSendHandler.removeCallbacks(undoSendTickRunnable)
         flushPendingUndoSends()
+        ActiveThreadTracker.onThreadPaused(threadId)
         super.onDestroy()
         bus?.unregister(this)
     }

@@ -34,6 +34,7 @@ import com.goodwy.commons.models.PhoneNumber
 import com.goodwy.commons.models.SimpleContact
 import com.goodwy.smsmessenger.R
 import com.goodwy.smsmessenger.databases.MessagesDatabase
+import com.goodwy.smsmessenger.domain.ActiveThreadTracker
 import com.goodwy.smsmessenger.domain.MuteStatePolicy
 import com.goodwy.smsmessenger.helpers.Config
 import com.goodwy.smsmessenger.helpers.FILE_SIZE_NONE
@@ -43,6 +44,7 @@ import com.goodwy.smsmessenger.helpers.MessagingCache
 import com.goodwy.smsmessenger.helpers.NotificationHelper
 import com.goodwy.smsmessenger.helpers.ShortcutHelper
 import com.goodwy.smsmessenger.helpers.generateRandomId
+import com.goodwy.smsmessenger.helpers.getCustomNotificationChannelId
 import com.goodwy.smsmessenger.helpers.AttachmentUtils.parseAttachmentNames
 import com.goodwy.smsmessenger.interfaces.AttachmentsDao
 import com.goodwy.smsmessenger.interfaces.ConversationsDao
@@ -1019,7 +1021,7 @@ fun Context.deleteConversation(threadId: Long) {
 
     if (config.customNotifications.contains(threadId.toString())) {
         config.removeCustomNotificationsByThreadId(threadId)
-        notificationManager.deleteNotificationChannel(threadId.hashCode().toString())
+        notificationManager.deleteNotificationChannel(getCustomNotificationChannelId(threadId))
     }
     if (shortcutHelper.getShortcut(threadId) != null) {
         shortcutHelper.removeShortcutForThread(threadId)
@@ -1303,7 +1305,7 @@ fun Context.showReceivedMessageNotification(
     contact: SimpleContact? = null
 ) {
     ensureBackgroundThread {
-        if (isConversationMuted(threadId)) {
+        if (shouldSuppressNotificationForThread(threadId)) {
             return@ensureBackgroundThread
         }
         Handler(Looper.getMainLooper()).post {
@@ -1319,6 +1321,10 @@ fun Context.showReceivedMessageNotification(
             )
         }
     }
+}
+
+fun Context.shouldSuppressNotificationForThread(threadId: Long): Boolean {
+    return ActiveThreadTracker.isThreadActive(threadId) || isConversationMuted(threadId)
 }
 
 fun Context.isConversationMuted(threadId: Long, nowMillis: Long = System.currentTimeMillis()): Boolean {
@@ -1341,6 +1347,45 @@ fun Context.updateConversationCategory(threadId: Long, category: String) {
     try {
         conversationsDB.updateCategory(threadId, category)
     } catch (_: Exception) {
+    }
+}
+
+fun Context.syncThreadMessagesToRoom(threadId: Long, limit: Int = 1000): List<Message> {
+    return try {
+        val systemMessages = getMessages(
+            threadId = threadId,
+            includeScheduledMessages = false,
+            limit = limit
+        )
+        if (systemMessages.isNotEmpty()) {
+            messagesDB.insertMessages(*systemMessages.toTypedArray())
+        }
+        systemMessages
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
+
+fun Context.getContactLookupUriFromPhoneNumber(number: String): String? {
+    if (number.isBlank() || !hasPermission(PERMISSION_READ_CONTACTS)) return null
+    val uri = Uri.withAppendedPath(PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
+    val projection = arrayOf(PhoneLookup._ID, PhoneLookup.LOOKUP_KEY)
+    return try {
+        contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val id = cursor.getLongValue(PhoneLookup._ID)
+                val lookupKey = cursor.getStringValue(PhoneLookup.LOOKUP_KEY)
+                if (id > 0L && !lookupKey.isNullOrEmpty()) {
+                    ContactsContract.Contacts.getLookupUri(id, lookupKey)?.toString()
+                } else {
+                    null
+                }
+            } else {
+                null
+            }
+        }
+    } catch (_: Exception) {
+        null
     }
 }
 

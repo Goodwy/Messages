@@ -16,15 +16,18 @@ import com.goodwy.commons.helpers.SimpleContactsHelper
 import com.goodwy.commons.helpers.ensureBackgroundThread
 import com.goodwy.commons.models.PhoneNumber
 import com.goodwy.commons.models.SimpleContact
+import com.goodwy.smsmessenger.domain.ActiveThreadTracker
 import com.goodwy.smsmessenger.extensions.config
+import com.goodwy.smsmessenger.extensions.conversationsDB
 import com.goodwy.smsmessenger.extensions.getContactFromAddress
 import com.goodwy.smsmessenger.extensions.getConversations
 import com.goodwy.smsmessenger.extensions.getNotificationBitmap
 import com.goodwy.smsmessenger.extensions.getThreadId
 import com.goodwy.smsmessenger.extensions.insertNewSMS
 import com.goodwy.smsmessenger.extensions.insertOrUpdateConversation
-import com.goodwy.smsmessenger.extensions.isConversationMuted
+import com.goodwy.smsmessenger.extensions.markMessageRead
 import com.goodwy.smsmessenger.extensions.messagesDB
+import com.goodwy.smsmessenger.extensions.shouldSuppressNotificationForThread
 import com.goodwy.smsmessenger.extensions.shouldUnarchive
 import com.goodwy.smsmessenger.extensions.showReceivedMessageNotification
 import com.goodwy.smsmessenger.extensions.updateConversationArchivedStatus
@@ -230,9 +233,15 @@ class SmsReceiver : BroadcastReceiver() {
                     context.updateConversationArchivedStatus(threadId, false)
                 }
 
+                val isViewingThread = ActiveThreadTracker.isThreadActive(threadId)
+                if (isViewingThread) {
+                    context.markMessageRead(newMessageId, false)
+                    context.conversationsDB.markRead(threadId)
+                }
+
                 refreshMessages()
                 refreshConversations()
-                if (!context.isConversationMuted(threadId)) {
+                if (!context.shouldSuppressNotificationForThread(threadId)) {
                     if (context.config.notifyTurnsOnScreen) {
                         val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
                         @Suppress("DEPRECATION")

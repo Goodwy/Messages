@@ -136,6 +136,7 @@ class SettingsActivity : SimpleActivity() {
         setupLockScreenVisibility()
         setupCopyNumberAndDelete()
         setupNotifyTurnsOnScreen()
+        setupReturnToInboxFromNotification()
 
         setupThreadTopStyle()
         setupShowNumberInTitle()
@@ -753,6 +754,14 @@ class SettingsActivity : SimpleActivity() {
         settingsEnableOfflineLinkPreviewsHolder.setOnClickListener {
             settingsEnableOfflineLinkPreviews.toggle()
             config.enableOfflineLinkPreviews = settingsEnableOfflineLinkPreviews.isChecked
+        }
+    }
+
+    private fun setupReturnToInboxFromNotification() = binding.apply {
+        settingsReturnToInboxFromNotification.isChecked = config.returnToInboxFromNotification
+        settingsReturnToInboxFromNotificationHolder.setOnClickListener {
+            settingsReturnToInboxFromNotification.toggle()
+            config.returnToInboxFromNotification = settingsReturnToInboxFromNotification.isChecked
         }
     }
 

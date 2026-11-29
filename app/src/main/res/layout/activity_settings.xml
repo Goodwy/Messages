@@ -639,6 +639,17 @@
                             android:text="@string/delete_after_copy"
                             app:switchPadding="@dimen/bigger_margin" />
                     </RelativeLayout>
+
+                    <RelativeLayout
+                        android:id="@+id/settings_return_to_inbox_from_notification_holder"
+                        style="@style/SettingsHolderSwitchStyle">
+
+                        <com.goodwy.commons.views.MyMaterialSwitch
+                            android:id="@+id/settings_return_to_inbox_from_notification"
+                            style="@style/SettingsSwitchStyle"
+                            android:text="@string/return_to_inbox_from_notification"
+                            app:switchPadding="@dimen/bigger_margin" />
+                    </RelativeLayout>
                 </LinearLayout>
             </androidx.cardview.widget.CardView>
 

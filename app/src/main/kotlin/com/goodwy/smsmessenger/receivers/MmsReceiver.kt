@@ -12,13 +12,17 @@ import com.goodwy.commons.helpers.ContactLookupResult
 import com.goodwy.commons.helpers.SimpleContactsHelper
 import com.goodwy.commons.helpers.ensureBackgroundThread
 import com.goodwy.smsmessenger.R
+import com.goodwy.smsmessenger.domain.ActiveThreadTracker
 import com.goodwy.smsmessenger.extensions.config
+import com.goodwy.smsmessenger.extensions.conversationsDB
 import com.goodwy.smsmessenger.extensions.getConversations
 import com.goodwy.smsmessenger.extensions.getLatestMMS
 import com.goodwy.smsmessenger.extensions.getNameFromAddress
 import com.goodwy.smsmessenger.extensions.insertOrUpdateConversation
-import com.goodwy.smsmessenger.extensions.isConversationMuted
+import com.goodwy.smsmessenger.extensions.markMessageRead
+import com.goodwy.smsmessenger.extensions.messagesDB
 import com.goodwy.smsmessenger.extensions.notificationHelper
+import com.goodwy.smsmessenger.extensions.shouldSuppressNotificationForThread
 import com.goodwy.smsmessenger.extensions.shouldUnarchive
 import com.goodwy.smsmessenger.extensions.showReceivedMessageNotification
 import com.goodwy.smsmessenger.extensions.updateConversationArchivedStatus
@@ -84,7 +88,16 @@ class MmsReceiver : MmsReceivedReceiver() {
             context.getNameFromAddress(address, it)
         }
 
-        if (!context.isConversationMuted(mms.threadId)) {
+        // Issue #83: Persist incoming MMS into Room immediately so unread group MMS deletion/recycle-bin never misses it
+        runCatching { context.messagesDB.insertOrUpdate(mms) }
+
+        val isViewingThread = ActiveThreadTracker.isThreadActive(mms.threadId)
+        if (isViewingThread) {
+            context.markMessageRead(mms.id, true)
+            context.conversationsDB.markRead(mms.threadId)
+        }
+
+        if (!context.shouldSuppressNotificationForThread(mms.threadId)) {
             if (context.config.notifyTurnsOnScreen) {
                 val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
                 @Suppress("DEPRECATION")

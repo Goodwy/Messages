@@ -28,6 +28,7 @@ import com.goodwy.smsmessenger.extensions.messagesDB
 import com.goodwy.smsmessenger.extensions.moveMessageToRecycleBin
 import com.goodwy.smsmessenger.extensions.renameConversation
 import com.goodwy.smsmessenger.extensions.shortcutHelper
+import com.goodwy.smsmessenger.extensions.syncThreadMessagesToRoom
 import com.goodwy.smsmessenger.extensions.updateConversationArchivedStatus
 import com.goodwy.smsmessenger.extensions.updateLastConversationMessage
 import com.goodwy.smsmessenger.extensions.updateScheduledMessagesThreadId
@@ -540,16 +541,22 @@ class ConversationsAdapter(
     ) {
         val threadId = conversation.threadId
 
-        // FIRST, check the system database for unread MMS messages.
+        // Issue #83: Mark unread SMS/MMS read and sync uncached system messages (especially unread group MMS)
+        // into Room BEFORE collecting messages to move into Recycle Bin.
         val unreadMMSCount = activity.getUnreadMMSCountFromSystem(threadId)
-        if (unreadMMSCount > 0) {
-            // Forcibly mark as read in the system database
+        if (!conversation.read || unreadMMSCount > 0) {
             activity.markThreadMessagesRead(threadId)
-            // Allow time for synchronisation
-            Thread.sleep(500)
+            activity.conversationsDB.markRead(threadId)
+            if (unreadMMSCount > 0) {
+                Thread.sleep(300)
+            }
         }
 
-        // NOW we receive messages for deletion
+        if (toRecycleBin) {
+            activity.syncThreadMessagesToRoom(threadId)
+        }
+
+        // NOW collect all messages in this thread for deletion / recycle bin
         val messagesToRemove = try {
             if (activity.config.useRecycleBin) {
                 activity.messagesDB.getNonRecycledThreadMessages(threadId)

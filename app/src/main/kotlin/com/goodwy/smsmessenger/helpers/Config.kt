@@ -236,4 +236,8 @@ class Config(context: Context) : BaseConfig(context) {
     var enableOfflineLinkPreviews: Boolean
         get() = prefs.getBoolean(ENABLE_OFFLINE_LINK_PREVIEWS, false)
         set(enableOfflineLinkPreviews) = prefs.edit { putBoolean(ENABLE_OFFLINE_LINK_PREVIEWS, enableOfflineLinkPreviews) }
+
+    var returnToInboxFromNotification: Boolean
+        get() = prefs.getBoolean(RETURN_TO_INBOX_FROM_NOTIFICATION, true)
+        set(returnToInboxFromNotification) = prefs.edit { putBoolean(RETURN_TO_INBOX_FROM_NOTIFICATION, returnToInboxFromNotification) }
 }
