@@ -62,6 +62,16 @@ const val SOUND_ON_OUT_GOING_MESSAGE = "sound_on_out_going_messages"
 const val NOTIFY_TURN_ON_SCREEN = "notify_turns_on_screen"
 const val INIT_CALL_BLOCKING_SETUP = "init_call_blocking_setup"
 const val SHOW_NUMBER_IN_TITLE = "show_number_in_title"
+const val SHOW_INBOX_CATEGORIES = "show_inbox_categories"
+const val SHOW_SMART_REPLIES = "show_smart_replies"
+const val UNDO_SEND_DELAY_SECONDS = "undo_send_delay_seconds"
+const val ENABLE_REACTION_BADGES = "enable_reaction_badges"
+const val ENABLE_OFFLINE_LINK_PREVIEWS = "enable_offline_link_previews"
+const val SHOW_GROUP_SENDER_NAMES = "show_group_sender_names"
+const val DISPLAY_LAST_NAME_FIRST = "display_last_name_first"
+const val RETURN_TO_INBOX_FROM_NOTIFICATION = "return_to_inbox_from_notification"
+
+fun getCustomNotificationChannelId(threadId: Long): String = threadId.hashCode().toString()
 
 private const val PATH = "com.goodwy.smsmessenger.action."
 const val MARK_AS_READ = PATH + "mark_as_read"

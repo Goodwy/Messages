@@ -15,9 +15,13 @@ val keystoreProperties = Properties()
 if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
+val localPropertiesFile: File = rootProject.file("local.properties")
 val properties = Properties().apply {
-    load(rootProject.file("local.properties").reader())
+    if (localPropertiesFile.exists()) {
+        load(localPropertiesFile.reader())
+    }
 }
+val optimizeDebugApk: Boolean = (findProperty("optimizeDebugApk") as? String)?.toBoolean() == true
 
 fun hasSigningVars(): Boolean {
     return providers.environmentVariable("SIGNING_KEY_ALIAS").orNull != null
@@ -40,16 +44,16 @@ android {
         targetSdk = project.libs.versions.app.build.targetSDK.get().toInt()
         versionName = project.property("VERSION_NAME").toString()
         versionCode = project.property("VERSION_CODE").toString().toInt()
-        buildConfigField("String", "RIGHT_APP_KEY", "\"${properties["RIGHT_APP_KEY"]}\"")
-        buildConfigField("String", "PRODUCT_ID_X1", "\"${properties["PRODUCT_ID_X1"]}\"")
-        buildConfigField("String", "PRODUCT_ID_X2", "\"${properties["PRODUCT_ID_X2"]}\"")
-        buildConfigField("String", "PRODUCT_ID_X3", "\"${properties["PRODUCT_ID_X3"]}\"")
-        buildConfigField("String", "SUBSCRIPTION_ID_X1", "\"${properties["SUBSCRIPTION_ID_X1"]}\"")
-        buildConfigField("String", "SUBSCRIPTION_ID_X2", "\"${properties["SUBSCRIPTION_ID_X2"]}\"")
-        buildConfigField("String", "SUBSCRIPTION_ID_X3", "\"${properties["SUBSCRIPTION_ID_X3"]}\"")
-        buildConfigField("String", "SUBSCRIPTION_YEAR_ID_X1", "\"${properties["SUBSCRIPTION_YEAR_ID_X1"]}\"")
-        buildConfigField("String", "SUBSCRIPTION_YEAR_ID_X2", "\"${properties["SUBSCRIPTION_YEAR_ID_X2"]}\"")
-        buildConfigField("String", "SUBSCRIPTION_YEAR_ID_X3", "\"${properties["SUBSCRIPTION_YEAR_ID_X3"]}\"")
+        buildConfigField("String", "RIGHT_APP_KEY", "\"${properties.getProperty("RIGHT_APP_KEY", "")}\"")
+        buildConfigField("String", "PRODUCT_ID_X1", "\"${properties.getProperty("PRODUCT_ID_X1", "")}\"")
+        buildConfigField("String", "PRODUCT_ID_X2", "\"${properties.getProperty("PRODUCT_ID_X2", "")}\"")
+        buildConfigField("String", "PRODUCT_ID_X3", "\"${properties.getProperty("PRODUCT_ID_X3", "")}\"")
+        buildConfigField("String", "SUBSCRIPTION_ID_X1", "\"${properties.getProperty("SUBSCRIPTION_ID_X1", "")}\"")
+        buildConfigField("String", "SUBSCRIPTION_ID_X2", "\"${properties.getProperty("SUBSCRIPTION_ID_X2", "")}\"")
+        buildConfigField("String", "SUBSCRIPTION_ID_X3", "\"${properties.getProperty("SUBSCRIPTION_ID_X3", "")}\"")
+        buildConfigField("String", "SUBSCRIPTION_YEAR_ID_X1", "\"${properties.getProperty("SUBSCRIPTION_YEAR_ID_X1", "")}\"")
+        buildConfigField("String", "SUBSCRIPTION_YEAR_ID_X2", "\"${properties.getProperty("SUBSCRIPTION_YEAR_ID_X2", "")}\"")
+        buildConfigField("String", "SUBSCRIPTION_YEAR_ID_X3", "\"${properties.getProperty("SUBSCRIPTION_YEAR_ID_X3", "")}\"")
         ksp {
             arg("room.schemaLocation", "$projectDir/schemas")
         }
@@ -83,6 +87,15 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
+            if (optimizeDebugApk) {
+                isMinifyEnabled = true
+                isShrinkResources = true
+                isDebuggable = false
+                proguardFiles(
+                    getDefaultProguardFile("proguard-android-optimize.txt"),
+                    "proguard-rules.pro"
+                )
+            }
         }
         release {
             isMinifyEnabled = true
@@ -106,6 +119,7 @@ android {
 
     sourceSets {
         getByName("main").java.directories.add("src/main/kotlin")
+        getByName("test").java.directories.add("src/test/kotlin")
     }
 
     compileOptions {
@@ -178,4 +192,6 @@ dependencies {
     implementation(libs.bundles.lifecycle)
     implementation(libs.swipe.action)
     implementation(libs.google.services)
+
+    testImplementation(libs.junit)
 }

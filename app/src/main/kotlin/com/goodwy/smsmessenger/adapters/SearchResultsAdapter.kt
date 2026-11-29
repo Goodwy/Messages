@@ -12,6 +12,7 @@ import com.goodwy.commons.views.MyRecyclerView
 import com.goodwy.smsmessenger.activities.SimpleActivity
 import com.goodwy.smsmessenger.databinding.ItemSearchResultBinding
 import com.goodwy.smsmessenger.extensions.config
+import com.goodwy.smsmessenger.extensions.formatDisplayContactOrNumber
 import com.goodwy.smsmessenger.models.SearchResult
 import java.util.*
 
@@ -77,8 +78,9 @@ class SearchResultsAdapter(
             divider.setBackgroundColor(textColor)
             if (searchResults.last() == searchResult || !activity.config.useDividers) divider.beInvisible() else divider.beVisible()
 
+            val displayTitle = activity.formatDisplayContactOrNumber(searchResult.title)
             searchResultTitle.apply {
-                text = searchResult.title.highlightTextPart(textToHighlight, properPrimaryColor)
+                text = displayTitle.highlightTextPart(textToHighlight, properPrimaryColor)
                 setTextColor(textColor)
                 setTextSize(TypedValue.COMPLEX_UNIT_PX, fontSize * 1.2f)
             }

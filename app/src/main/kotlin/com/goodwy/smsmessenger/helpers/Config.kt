@@ -215,4 +215,37 @@ class Config(context: Context) : BaseConfig(context) {
     var swipeRipple: Boolean
         get() = prefs.getBoolean(SWIPE_RIPPLE, false)
         set(swipeRipple) = prefs.edit { putBoolean(SWIPE_RIPPLE, swipeRipple) }
+
+    // Issue #113 enhancements (100% offline local rules)
+    var showInboxCategories: Boolean
+        get() = prefs.getBoolean(SHOW_INBOX_CATEGORIES, true)
+        set(showInboxCategories) = prefs.edit { putBoolean(SHOW_INBOX_CATEGORIES, showInboxCategories) }
+
+    var showSmartReplies: Boolean
+        get() = prefs.getBoolean(SHOW_SMART_REPLIES, true)
+        set(showSmartReplies) = prefs.edit { putBoolean(SHOW_SMART_REPLIES, showSmartReplies) }
+
+    var undoSendDelaySeconds: Int
+        get() = prefs.getInt(UNDO_SEND_DELAY_SECONDS, 5)
+        set(undoSendDelaySeconds) = prefs.edit { putInt(UNDO_SEND_DELAY_SECONDS, undoSendDelaySeconds) }
+
+    var enableReactionBadges: Boolean
+        get() = prefs.getBoolean(ENABLE_REACTION_BADGES, true)
+        set(enableReactionBadges) = prefs.edit { putBoolean(ENABLE_REACTION_BADGES, enableReactionBadges) }
+
+    var enableOfflineLinkPreviews: Boolean
+        get() = prefs.getBoolean(ENABLE_OFFLINE_LINK_PREVIEWS, false)
+        set(enableOfflineLinkPreviews) = prefs.edit { putBoolean(ENABLE_OFFLINE_LINK_PREVIEWS, enableOfflineLinkPreviews) }
+
+    var showGroupSenderNames: Boolean
+        get() = prefs.getBoolean(SHOW_GROUP_SENDER_NAMES, true)
+        set(showGroupSenderNames) = prefs.edit { putBoolean(SHOW_GROUP_SENDER_NAMES, showGroupSenderNames) }
+
+    var displayLastNameFirst: Boolean
+        get() = prefs.getBoolean(DISPLAY_LAST_NAME_FIRST, false)
+        set(displayLastNameFirst) = prefs.edit { putBoolean(DISPLAY_LAST_NAME_FIRST, displayLastNameFirst) }
+
+    var returnToInboxFromNotification: Boolean
+        get() = prefs.getBoolean(RETURN_TO_INBOX_FROM_NOTIFICATION, true)
+        set(returnToInboxFromNotification) = prefs.edit { putBoolean(RETURN_TO_INBOX_FROM_NOTIFICATION, returnToInboxFromNotification) }
 }
