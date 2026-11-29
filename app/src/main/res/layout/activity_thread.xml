@@ -174,7 +174,7 @@
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_marginBottom="@dimen/small_margin"
-            app:layout_constraintBottom_toTopOf="@id/shortCodeHolder"
+            app:layout_constraintBottom_toTopOf="@id/smart_replies_scroll"
             app:layout_constraintTop_toBottomOf="@id/thread_add_contacts"
             app:supportSwipeToRefresh="true">
 
@@ -206,6 +206,32 @@
             tools:ignore="ContentDescription"
             tools:visibility="visible" />
 
+        <HorizontalScrollView
+            android:id="@+id/smart_replies_scroll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:clipToPadding="false"
+            android:overScrollMode="never"
+            android:paddingStart="@dimen/normal_margin"
+            android:paddingTop="@dimen/tiny_margin"
+            android:paddingEnd="@dimen/normal_margin"
+            android:paddingBottom="@dimen/small_margin"
+            android:scrollbars="none"
+            android:visibility="gone"
+            app:layout_constraintBottom_toTopOf="@id/shortCodeHolder"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/threadMessagesFastscroller"
+            tools:visibility="visible">
+
+            <LinearLayout
+                android:id="@+id/smart_replies_container"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+
         <include
             android:id="@+id/shortCodeHolder"
             layout="@layout/layout_invalid_short_code_info"
@@ -215,7 +241,7 @@
             app:layout_constraintBottom_toTopOf="@id/message_holder"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/threadMessagesFastscroller"
+            app:layout_constraintTop_toBottomOf="@id/smart_replies_scroll"
             tools:visibility="visible" />
 
         <include

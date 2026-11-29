@@ -639,6 +639,17 @@
                             android:text="@string/delete_after_copy"
                             app:switchPadding="@dimen/bigger_margin" />
                     </RelativeLayout>
+
+                    <RelativeLayout
+                        android:id="@+id/settings_return_to_inbox_from_notification_holder"
+                        style="@style/SettingsHolderSwitchStyle">
+
+                        <com.goodwy.commons.views.MyMaterialSwitch
+                            android:id="@+id/settings_return_to_inbox_from_notification"
+                            style="@style/SettingsSwitchStyle"
+                            android:text="@string/return_to_inbox_from_notification"
+                            app:switchPadding="@dimen/bigger_margin" />
+                    </RelativeLayout>
                 </LinearLayout>
             </androidx.cardview.widget.CardView>
 
@@ -800,6 +811,42 @@
                             app:switchPadding="@dimen/bigger_margin" />
 
                     </RelativeLayout>
+
+                    <RelativeLayout
+                        android:id="@+id/settings_show_smart_replies_holder"
+                        style="@style/SettingsHolderSwitchStyle">
+
+                        <com.goodwy.commons.views.MyMaterialSwitch
+                            android:id="@+id/settings_show_smart_replies"
+                            style="@style/SettingsSwitchStyle"
+                            android:text="@string/show_smart_replies"
+                            app:switchPadding="@dimen/bigger_margin" />
+
+                    </RelativeLayout>
+
+                    <RelativeLayout
+                        android:id="@+id/settings_enable_reaction_badges_holder"
+                        style="@style/SettingsHolderSwitchStyle">
+
+                        <com.goodwy.commons.views.MyMaterialSwitch
+                            android:id="@+id/settings_enable_reaction_badges"
+                            style="@style/SettingsSwitchStyle"
+                            android:text="@string/enable_reaction_badges"
+                            app:switchPadding="@dimen/bigger_margin" />
+
+                    </RelativeLayout>
+
+                    <RelativeLayout
+                        android:id="@+id/settings_enable_offline_link_previews_holder"
+                        style="@style/SettingsHolderSwitchStyle">
+
+                        <com.goodwy.commons.views.MyMaterialSwitch
+                            android:id="@+id/settings_enable_offline_link_previews"
+                            style="@style/SettingsSwitchStyle"
+                            android:text="@string/enable_offline_link_previews"
+                            app:switchPadding="@dimen/bigger_margin" />
+
+                    </RelativeLayout>
                 </LinearLayout>
             </androidx.cardview.widget.CardView>
 
@@ -923,6 +970,27 @@
                             android:layout_alignParentEnd="true"
                             android:layout_marginEnd="@dimen/settings_margin"
                             tools:text="@string/mms_file_size_limit_none" />
+
+                    </RelativeLayout>
+
+                    <RelativeLayout
+                        android:id="@+id/settings_undo_send_delay_holder"
+                        style="@style/SettingsHolderSwitchStyle">
+
+                        <com.goodwy.commons.views.MyTextView
+                            android:id="@+id/settings_undo_send_delay_label"
+                            style="@style/SettingsTextLabelStyle"
+                            android:layout_alignParentStart="true"
+                            android:layout_centerVertical="true"
+                            android:layout_toStartOf="@+id/settings_undo_send_delay"
+                            android:text="@string/undo_send_delay" />
+
+                        <com.goodwy.commons.views.MyTextView
+                            android:id="@+id/settings_undo_send_delay"
+                            style="@style/SettingsTextValueStyle"
+                            android:layout_alignParentEnd="true"
+                            android:layout_marginEnd="@dimen/settings_margin"
+                            tools:text="5 seconds" />
 
                     </RelativeLayout>
                 </LinearLayout>
@@ -1149,6 +1217,17 @@
                             android:id="@+id/settingsChangeColourTopBar"
                             style="@style/SettingsSwitchStyle"
                             android:text="@string/change_top_bar_colour_when_scrolling"
+                            app:switchPadding="@dimen/bigger_margin" />
+                    </RelativeLayout>
+
+                    <RelativeLayout
+                        android:id="@+id/settings_show_inbox_categories_holder"
+                        style="@style/SettingsHolderSwitchStyle">
+
+                        <com.goodwy.commons.views.MyMaterialSwitch
+                            android:id="@+id/settings_show_inbox_categories"
+                            style="@style/SettingsSwitchStyle"
+                            android:text="@string/show_inbox_categories"
                             app:switchPadding="@dimen/bigger_margin" />
                     </RelativeLayout>
                 </LinearLayout>

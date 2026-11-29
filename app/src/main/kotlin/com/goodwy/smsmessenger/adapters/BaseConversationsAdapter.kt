@@ -42,6 +42,7 @@ import com.goodwy.commons.views.MyRecyclerView
 import com.goodwy.smsmessenger.R
 import com.goodwy.smsmessenger.activities.SimpleActivity
 import com.goodwy.smsmessenger.databinding.ItemConversationBinding
+import com.goodwy.smsmessenger.domain.MuteStatePolicy
 import com.goodwy.smsmessenger.extensions.config
 import com.goodwy.smsmessenger.extensions.deleteSmsDraft
 import com.goodwy.smsmessenger.extensions.getAllDrafts
@@ -246,15 +247,19 @@ abstract class BaseConversationsAdapter(
             if (conversation.isBlocked) {
                 val colorRed = resources.getColor(R.color.red_call, activity.theme)
                 conversationChevron.applyColorFilter(colorRed)
+                muteIndicator.applyColorFilter(colorRed)
                 arrayListOf(conversationAddress, conversationBodyShort, conversationDate).forEach {
                     it.setTextColor(colorRed)
                 }
             } else {
                 conversationChevron.applyColorFilter(textColor)
+                muteIndicator.applyColorFilter(textColor)
                 arrayListOf(conversationAddress, conversationBodyShort, conversationDate).forEach {
                     it.setTextColor(textColor)
                 }
             }
+
+            muteIndicator.beVisibleIf(MuteStatePolicy.isMuted(conversation.mutedUntil, System.currentTimeMillis()))
 
             if (activity.config.unreadIndicatorPosition == UNREAD_INDICATOR_START) {
                 unreadCountBadge.beGone()

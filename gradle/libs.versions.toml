@@ -3,7 +3,7 @@
 kotlin = "2.3.10"
 kotlinxSerializationJson = "1.10.0"
 #KSP
-ksp = "2.3.5"
+ksp = "2.3.6"
 #Detekt
 detekt = "1.23.8"
 detektCompose = "0.4.28"
@@ -36,6 +36,7 @@ app-build-javaVersion = "VERSION_17"
 app-build-kotlinJVMTarget = "17"
 #Helpers
 ez-vcard = "0.12.2"
+junit = "4.13.2"
 [libraries]
 #AndroidX
 androidx-constraintlayout = { module = "androidx.constraintlayout:constraintlayout", version.ref = "androidx-constraintlayout" }
@@ -55,6 +56,7 @@ mmslib = { module = "org.fossify:mmslib", version.ref = "mmslib" }
 eventbus = { module = "org.greenrobot:eventbus", version.ref = "eventbus" }
 #Helpers
 ez-vcard = { module = "com.googlecode.ez-vcard:ez-vcard", version.ref = "ez-vcard" }
+junit = { module = "junit:junit", version.ref = "junit" }
 #Kotlin
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }
 #Goodwy

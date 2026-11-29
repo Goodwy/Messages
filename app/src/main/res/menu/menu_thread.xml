@@ -14,6 +14,11 @@
         android:title="@string/conversation_details"
         app:showAsAction="never" />
     <item
+        android:id="@+id/mute_conversation"
+        android:icon="@drawable/ic_notifications_off_vector"
+        android:title="@string/mute_snooze"
+        app:showAsAction="never" />
+    <item
         android:id="@+id/rename_conversation"
         android:icon="@drawable/ic_edit_vector"
         android:title="@string/rename_conversation"

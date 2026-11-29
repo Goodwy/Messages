@@ -136,6 +136,7 @@ class SettingsActivity : SimpleActivity() {
         setupLockScreenVisibility()
         setupCopyNumberAndDelete()
         setupNotifyTurnsOnScreen()
+        setupReturnToInboxFromNotification()
 
         setupThreadTopStyle()
         setupShowNumberInTitle()
@@ -143,6 +144,9 @@ class SettingsActivity : SimpleActivity() {
         setupTextAlignmentMessage()
         setupFontSizeMessage()
         setupActionOnMessageClick()
+        setupShowSmartReplies()
+        setupEnableReactionBadges()
+        setupEnableOfflineLinkPreviews()
 
         setupSendOnEnter()
         setupSoundOnOutGoingMessages()
@@ -153,6 +157,7 @@ class SettingsActivity : SimpleActivity() {
         setupSendLongMessageAsMMS()
         setupGroupMessageAsMMS()
         setupMMSFileSizeLimit()
+        setupUndoSendDelay()
 
         setupShowSearchBar()
         setupHideTopBarWhenScroll()
@@ -166,6 +171,7 @@ class SettingsActivity : SimpleActivity() {
         setupLinesCount()
         setupUnreadIndicatorPosition()
         setupChangeColourTopBarWhenScroll()
+        setupShowInboxCategories()
 
         setupKeepConversationsArchived()
 
@@ -715,6 +721,72 @@ class SettingsActivity : SimpleActivity() {
                 config.mmsFileSizeLimit = it as Long
                 settingsMmsFileSizeLimit.text = getMMSFileLimitText()
             }
+        }
+    }
+
+    private fun setupShowInboxCategories() = binding.apply {
+        settingsShowInboxCategories.isChecked = config.showInboxCategories
+        settingsShowInboxCategoriesHolder.setOnClickListener {
+            settingsShowInboxCategories.toggle()
+            config.showInboxCategories = settingsShowInboxCategories.isChecked
+            refreshConversations()
+        }
+    }
+
+    private fun setupShowSmartReplies() = binding.apply {
+        settingsShowSmartReplies.isChecked = config.showSmartReplies
+        settingsShowSmartRepliesHolder.setOnClickListener {
+            settingsShowSmartReplies.toggle()
+            config.showSmartReplies = settingsShowSmartReplies.isChecked
+        }
+    }
+
+    private fun setupEnableReactionBadges() = binding.apply {
+        settingsEnableReactionBadges.isChecked = config.enableReactionBadges
+        settingsEnableReactionBadgesHolder.setOnClickListener {
+            settingsEnableReactionBadges.toggle()
+            config.enableReactionBadges = settingsEnableReactionBadges.isChecked
+        }
+    }
+
+    private fun setupEnableOfflineLinkPreviews() = binding.apply {
+        settingsEnableOfflineLinkPreviews.isChecked = config.enableOfflineLinkPreviews
+        settingsEnableOfflineLinkPreviewsHolder.setOnClickListener {
+            settingsEnableOfflineLinkPreviews.toggle()
+            config.enableOfflineLinkPreviews = settingsEnableOfflineLinkPreviews.isChecked
+        }
+    }
+
+    private fun setupReturnToInboxFromNotification() = binding.apply {
+        settingsReturnToInboxFromNotification.isChecked = config.returnToInboxFromNotification
+        settingsReturnToInboxFromNotificationHolder.setOnClickListener {
+            settingsReturnToInboxFromNotification.toggle()
+            config.returnToInboxFromNotification = settingsReturnToInboxFromNotification.isChecked
+        }
+    }
+
+    private fun setupUndoSendDelay() = binding.apply {
+        settingsUndoSendDelay.text = getUndoSendDelayText()
+        settingsUndoSendDelayHolder.setOnClickListener {
+            val items = arrayListOf(
+                RadioItem(0, getString(R.string.undo_send_off)),
+                RadioItem(3, getString(R.string.undo_send_seconds, 3)),
+                RadioItem(5, getString(R.string.undo_send_seconds, 5)),
+                RadioItem(8, getString(R.string.undo_send_seconds, 8))
+            )
+            RadioGroupDialog(this@SettingsActivity, items, config.undoSendDelaySeconds, R.string.undo_send_delay) {
+                config.undoSendDelaySeconds = it as Int
+                settingsUndoSendDelay.text = getUndoSendDelayText()
+            }
+        }
+    }
+
+    private fun getUndoSendDelayText(): String {
+        val seconds = config.undoSendDelaySeconds
+        return if (seconds <= 0) {
+            getString(R.string.undo_send_off)
+        } else {
+            getString(R.string.undo_send_seconds, seconds)
         }
     }
 
