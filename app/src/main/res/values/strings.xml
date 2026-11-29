@@ -200,4 +200,13 @@
     <string name="show_group_sender_names">Show sender names in group chats</string>
     <string name="format_phone_numbers">Format phone numbers consistently</string>
     <string name="display_last_name_first">Display last name first</string>
+
+    <!-- Starred Messages (#31) -->
+    <string name="starred_messages">Starred messages</string>
+    <string name="star_message">Star message</string>
+    <string name="unstar_message">Unstar message</string>
+    <string name="message_starred">Message starred</string>
+    <string name="message_unstarred">Message unstarred</string>
+    <string name="no_starred_messages">No starred messages yet. Long-press or tap a message to star it.</string>
+    <string name="no_starred_messages_in_conversation">No starred messages in this conversation</string>
 </resources>

@@ -25,6 +25,8 @@ import com.goodwy.smsmessenger.R
 import com.goodwy.smsmessenger.adapters.ContactsAdapter
 import com.goodwy.smsmessenger.adapters.SharedContentAdapter
 import com.goodwy.smsmessenger.adapters.SharedContentItem
+import com.goodwy.smsmessenger.adapters.StarredMessageItem
+import com.goodwy.smsmessenger.adapters.StarredMessagesAdapter
 import com.goodwy.smsmessenger.databinding.ActivityConversationDetailsBinding
 import com.goodwy.smsmessenger.dialogs.RenameConversationDialog
 import com.goodwy.smsmessenger.domain.MuteStatePolicy
@@ -48,6 +50,7 @@ class ConversationDetailsActivity : SimpleActivity() {
     private var sharedLinkItems: List<SharedContentItem.Link> = emptyList()
     private var selectedGalleryTab: GalleryTab = GalleryTab.MEDIA
     private var sharedContentAdapter: SharedContentAdapter? = null
+    private var starredMessagesAdapter: StarredMessagesAdapter? = null
 
     private val binding by viewBinding(ActivityConversationDetailsBinding::inflate)
 
@@ -75,6 +78,7 @@ class ConversationDetailsActivity : SimpleActivity() {
                 updateButton()
                 setupCustomNotifications()
                 setupMuteAndCategory()
+                setupStarredMessages()
                 setupSharedContent()
             }
         }
@@ -143,6 +147,9 @@ class ConversationDetailsActivity : SimpleActivity() {
         binding.membersHeading.setTextColor(primaryColor)
         updateBackgroundColors()
         setupMenu()
+        if (starredMessagesAdapter != null && threadId > 0L) {
+            loadStarredMessages()
+        }
     }
 
     private fun updateBackgroundColors() {
@@ -165,7 +172,7 @@ class ConversationDetailsActivity : SimpleActivity() {
             arrayOf(
                 oneButton, threeButton, fourButton,
                 membersWrapper, conversationNumberContainer, conversationBirthdaysContainer,
-                customNotificationsHolder, conversationCategoryHolder, sharedContentHolder, blockButton
+                customNotificationsHolder, conversationCategoryHolder, starredMessagesHolder, sharedContentHolder, blockButton
             ).forEach {
                 it.background.setTint(buttonBg)
             }
@@ -256,6 +263,68 @@ class ConversationDetailsActivity : SimpleActivity() {
                 updateCategoryText()
             }
         }
+    }
+
+    private fun setupStarredMessages() {
+        val adapter = StarredMessagesAdapter(
+            activity = this,
+            showThreadHeader = false,
+            onItemClick = { item ->
+                Intent(this, ThreadActivity::class.java).apply {
+                    putExtra(THREAD_ID, item.message.threadId)
+                    putExtra(THREAD_TITLE, item.threadTitle)
+                    putExtra(SEARCHED_MESSAGE_ID, item.message.id)
+                    startActivity(this)
+                }
+            },
+            onUnstarClick = { item ->
+                ensureBackgroundThread {
+                    setMessageStarred(item.message.id, false)
+                    refreshMessages()
+                    runOnUiThread {
+                        starredMessagesAdapter?.removeMessageById(item.message.id)
+                        updateStarredMessagesVisibility()
+                        toast(R.string.message_unstarred)
+                    }
+                }
+            }
+        )
+        starredMessagesAdapter = adapter
+        binding.starredMessagesRecyclerview.layoutManager = LinearLayoutManager(this)
+        binding.starredMessagesRecyclerview.adapter = adapter
+        loadStarredMessages()
+    }
+
+    private fun loadStarredMessages() {
+        ensureBackgroundThread {
+            val starred = try {
+                messagesDB.getStarredThreadMessages(threadId)
+            } catch (_: Exception) {
+                emptyList()
+            }
+            val title = conversation?.title?.ifBlank { conversation?.phoneNumber.orEmpty() }
+                ?: participants.getThreadTitle()
+            val isGroup = conversation?.isGroupConversation == true || participants.size > 1
+            val items = starred.map { message ->
+                StarredMessageItem(
+                    message = message,
+                    threadTitle = title,
+                    isGroupThread = isGroup
+                )
+            }
+            runOnUiThread {
+                starredMessagesAdapter?.submitItems(items)
+                updateStarredMessagesVisibility()
+            }
+        }
+    }
+
+    private fun updateStarredMessagesVisibility() {
+        val count = starredMessagesAdapter?.itemCount ?: 0
+        val headingBase = getString(R.string.starred_messages)
+        binding.starredMessagesHeading.text = if (count > 0) "$headingBase ($count)" else headingBase
+        binding.starredMessagesRecyclerview.beVisibleIf(count > 0)
+        binding.starredMessagesEmpty.beVisibleIf(count == 0)
     }
 
     private fun setupSharedContent() {

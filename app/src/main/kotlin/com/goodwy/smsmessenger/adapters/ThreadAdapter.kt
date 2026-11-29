@@ -171,7 +171,16 @@ class ThreadAdapter(
             it is Message && (it.attachment?.attachments?.size ?: 0) > 0
         } && getSelectedAttachments().isNotEmpty()
 
+        val starrableMessages = selectedMessages.filterNot { it.isScheduled }
+        val showStar = !isRecycleBin && starrableMessages.isNotEmpty()
+        val allStarred = starrableMessages.isNotEmpty() && starrableMessages.all { it.isStarred }
+
         menu.apply {
+            findItem(R.id.cab_star).apply {
+                isVisible = showStar
+                title = activity.getString(if (allStarred) R.string.unstar_message else R.string.star_message)
+                setIcon(if (allStarred) R.drawable.ic_star_vector else R.drawable.ic_star_outline_vector)
+            }
             findItem(R.id.cab_copy_to_clipboard).isVisible = hasText
             findItem(R.id.cab_save_as).isVisible = showSaveAs
             findItem(R.id.cab_share).isVisible = isOneItemSelected && hasText
@@ -188,6 +197,7 @@ class ThreadAdapter(
         }
 
         when (id) {
+            R.id.cab_star -> toggleStarSelectedMessages()
             R.id.cab_copy_to_clipboard -> copyToClipboard()
             R.id.cab_save_as -> saveAs()
             R.id.cab_share -> shareText()
@@ -197,6 +207,21 @@ class ThreadAdapter(
             R.id.cab_restore -> askConfirmRestore()
             R.id.cab_select_all -> selectAll()
             R.id.cab_properties -> showMessageDetails()
+        }
+    }
+
+    private fun toggleStarSelectedMessages() {
+        val selectedMessages = getSelectedItems().filterIsInstance<Message>().filterNot { it.isScheduled }
+        if (selectedMessages.isEmpty()) return
+        val shouldStar = selectedMessages.any { !it.isStarred }
+        onToggleStar(selectedMessages, shouldStar)
+        finishActMode()
+    }
+
+    fun updateGroupChatState(isGroup: Boolean) {
+        if (isGroupChat != isGroup) {
+            isGroupChat = isGroup
+            notifyDataSetChanged()
         }
     }
 
@@ -552,6 +577,7 @@ class ThreadAdapter(
 
             setupOfflineLinkPreview(holder, messageBinding = this, message = message, contrastColor = bubbleContrastColor)
             setupReactionBadges(messageBinding = this, message = message)
+            setupStarIndicator(messageBinding = this, message = message)
 
             if (message.attachment?.attachments?.isNotEmpty() == true) {
                 threadMessageAttachmentsHolder.beVisible()
@@ -614,6 +640,17 @@ class ThreadAdapter(
                 holder.viewLongClicked()
                 true
             }
+        }
+    }
+
+    private fun setupStarIndicator(messageBinding: ItemMessageBinding, message: Message) {
+        messageBinding.apply {
+            val isStarred = !isRecycleBin && !message.isScheduled && message.isStarred
+            threadMessageStarIndicator.beVisibleIf(isStarred)
+            if (isStarred) {
+                threadMessageStarIndicator.applyColorFilter(properPrimaryColor)
+            }
+            threadMessageFooterRow.beVisibleIf(isStarred || threadReactionsContainer.visibility == View.VISIBLE)
         }
     }
 
@@ -696,7 +733,12 @@ class ThreadAdapter(
         popupMenu.menu.add(1, 5, 5, R.string.forward_message).setIcon(R.drawable.ic_redo_vector)
         popupMenu.menu.add(1, 6, 6, com.goodwy.commons.R.string.select_text).setIcon(R.drawable.ic_text_select)
         popupMenu.menu.add(1, 7, 7, com.goodwy.commons.R.string.copy).setIcon(com.goodwy.commons.R.drawable.ic_copy_vector)
-        val staticItem = 8
+        if (!isRecycleBin && !message.isScheduled) {
+            val starTitle = if (message.isStarred) R.string.unstar_message else R.string.star_message
+            val starIcon = if (message.isStarred) R.drawable.ic_star_vector else R.drawable.ic_star_outline_vector
+            popupMenu.menu.add(1, 8, 8, starTitle).setIcon(starIcon)
+        }
+        val staticItem = 9
         if (numbersList.isNotEmpty()) {
             numbersList.apply {
                 val size = numbersList.size
@@ -735,6 +777,8 @@ class ThreadAdapter(
                 6 -> SelectTextDialog(activity, text)
 
                 7 -> activity.copyToClipboard(text)
+
+                8 -> onToggleStar(listOf(message), !message.isStarred)
 
                 else -> {
                     if (numbersList.isNotEmpty()) activity.copyToClipboard(numbersList[item.itemId - staticItem])

@@ -239,6 +239,7 @@ class MainActivity : SimpleActivity() {
 
             mainMenu.requireToolbar().setOnMenuItemClickListener { menuItem ->
                 when (menuItem.itemId) {
+                    R.id.show_starred_messages -> launchStarredMessages()
                     R.id.show_recycle_bin -> launchRecycleBin()
                     R.id.show_archived -> launchArchivedConversations()
                     R.id.show_blocked_numbers -> showBlockedNumbers()
@@ -854,6 +855,11 @@ class MainActivity : SimpleActivity() {
                 (currAdapter as SearchResultsAdapter).updateItems(searchResults, searchedText)
             }
         }
+    }
+
+    private fun launchStarredMessages() {
+        hideKeyboard()
+        startActivity(Intent(applicationContext, StarredMessagesActivity::class.java))
     }
 
     private fun launchRecycleBin() {

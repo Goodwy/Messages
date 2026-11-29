@@ -592,12 +592,34 @@ class ThreadActivity : SimpleActivity() {
                 isGroupChat = (conversation?.isGroupConversation == true) || participants.size > 1,
                 deleteMessages = { messages, toRecycleBin, fromRecycleBin, isPopupMenu ->
                     deleteMessages(messages, toRecycleBin, fromRecycleBin, isPopupMenu)
+                },
+                onToggleStar = { targetMessages, star ->
+                    toggleMessagesStarred(targetMessages, star)
                 }
             )
 
             binding.threadMessagesList.adapter = currAdapter
         }
         return currAdapter as ThreadAdapter
+    }
+
+    private fun toggleMessagesStarred(targetMessages: List<Message>, star: Boolean) {
+        if (targetMessages.isEmpty()) return
+        val idsToUpdate = targetMessages.map { it.id }.toHashSet()
+        ensureBackgroundThread {
+            idsToUpdate.forEach { id ->
+                setMessageStarred(id, star)
+            }
+            messages.forEach { msg ->
+                if (msg.id in idsToUpdate) {
+                    msg.isStarred = star
+                }
+            }
+            runOnUiThread {
+                toast(if (star) R.string.message_starred else R.string.message_unstarred)
+                setupAdapter()
+            }
+        }
     }
 
     private fun setupAdapter() {

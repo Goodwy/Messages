@@ -98,5 +98,18 @@ interface MessagesDao {
     @Query("SELECT COUNT(*) FROM messages WHERE thread_id = :threadId and read = 0")
     fun getThreadUnreadMessages(threadId: Long): Int
 
+    @Query("UPDATE messages SET is_starred = :isStarred WHERE id = :id")
+    fun updateStarred(id: Long, isStarred: Boolean)
 
+    @Query("SELECT messages.* FROM messages LEFT OUTER JOIN recycle_bin_messages ON messages.id = recycle_bin_messages.id WHERE recycle_bin_messages.id IS NULL AND messages.is_starred = 1 ORDER BY messages.date DESC")
+    fun getStarredMessages(): List<Message>
+
+    @Query("SELECT messages.* FROM messages LEFT OUTER JOIN recycle_bin_messages ON messages.id = recycle_bin_messages.id WHERE recycle_bin_messages.id IS NULL AND messages.thread_id = :threadId AND messages.is_starred = 1 ORDER BY messages.date DESC")
+    fun getStarredThreadMessages(threadId: Long): List<Message>
+
+    @Query("SELECT id FROM messages WHERE thread_id = :threadId AND is_starred = 1")
+    fun getStarredMessageIds(threadId: Long): List<Long>
+
+    @Query("SELECT id FROM messages WHERE is_starred = 1")
+    fun getAllStarredMessageIds(): List<Long>
 }

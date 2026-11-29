@@ -246,6 +246,15 @@ fun Context.getMessages(
         .takeLast(limit)
         .toMutableList() as ArrayList<Message>
 
+    val starredIds = runCatching { messagesDB.getStarredMessageIds(threadId).toHashSet() }.getOrDefault(emptySet())
+    if (starredIds.isNotEmpty()) {
+        messages.forEach { msg ->
+            if (msg.id in starredIds) {
+                msg.isStarred = true
+            }
+        }
+    }
+
     return messages
 }
 
@@ -1351,6 +1360,13 @@ fun Context.updateConversationMutedUntil(threadId: Long, mutedUntil: Long) {
 fun Context.updateConversationCategory(threadId: Long, category: String) {
     try {
         conversationsDB.updateCategory(threadId, category)
+    } catch (_: Exception) {
+    }
+}
+
+fun Context.setMessageStarred(messageId: Long, isStarred: Boolean) {
+    try {
+        messagesDB.updateStarred(messageId, isStarred)
     } catch (_: Exception) {
     }
 }

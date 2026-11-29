@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/starred_message_holder"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="?attr/selectableItemBackground"
+    android:clickable="true"
+    android:focusable="true"
+    android:paddingStart="@dimen/activity_margin"
+    android:paddingTop="@dimen/medium_margin"
+    android:paddingEnd="@dimen/small_margin"
+    android:paddingBottom="@dimen/medium_margin">
+
+    <ImageButton
+        android:id="@+id/starred_message_unstar"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_alignParentEnd="true"
+        android:layout_centerVertical="true"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/unstar_message"
+        android:padding="8dp"
+        app:srcCompat="@drawable/ic_star_vector" />
+
+    <com.goodwy.commons.views.MyTextView
+        android:id="@+id/starred_message_date"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_alignParentTop="true"
+        android:layout_marginEnd="@dimen/small_margin"
+        android:layout_toStartOf="@+id/starred_message_unstar"
+        android:alpha="0.65"
+        android:maxLines="1"
+        android:textSize="@dimen/smaller_text_size"
+        tools:text="May 14" />
+
+    <com.goodwy.commons.views.MyTextView
+        android:id="@+id/starred_message_sender"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_alignParentStart="true"
+        android:layout_alignParentTop="true"
+        android:layout_marginEnd="@dimen/small_margin"
+        android:layout_toStartOf="@+id/starred_message_date"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textSize="@dimen/normal_text_size"
+        android:textStyle="bold"
+        tools:text="Jane Doe" />
+
+    <com.goodwy.commons.views.MyTextView
+        android:id="@+id/starred_message_body"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_below="@+id/starred_message_sender"
+        android:layout_alignParentStart="true"
+        android:layout_marginTop="2dp"
+        android:layout_marginEnd="@dimen/small_margin"
+        android:layout_toStartOf="@+id/starred_message_unstar"
+        android:alpha="0.85"
+        android:ellipsize="end"
+        android:maxLines="3"
+        android:textSize="@dimen/normal_text_size"
+        tools:text="Gate code is 4920# — call me when you arrive." />
+
+</RelativeLayout>
