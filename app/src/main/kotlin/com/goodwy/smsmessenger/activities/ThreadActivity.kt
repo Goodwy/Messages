@@ -267,6 +267,7 @@ class ThreadActivity : SimpleActivity() {
                 threadItems = getThreadItems()
                 runOnUiThread {
                     getOrCreateThreadAdapter().apply {
+                        updateGroupChatState((conversation?.isGroupConversation == true) || participants.size > 1)
                         updateReactions(reactionsByMessageId)
                         updateMessages(threadItems)
                         notifyDataSetChanged()
@@ -588,7 +589,7 @@ class ThreadActivity : SimpleActivity() {
                 recyclerView = binding.threadMessagesList,
                 itemClick = { handleItemClick(it) },
                 isRecycleBin = isRecycleBin,
-                isGroupChat = participants.size > 1,
+                isGroupChat = (conversation?.isGroupConversation == true) || participants.size > 1,
                 deleteMessages = { messages, toRecycleBin, fromRecycleBin, isPopupMenu ->
                     deleteMessages(messages, toRecycleBin, fromRecycleBin, isPopupMenu)
                 }
@@ -610,6 +611,7 @@ class ThreadActivity : SimpleActivity() {
                 val lastVisiblePosition = layoutManager.findLastVisibleItemPosition()
                 val shouldScrollToBottom =
                     currentList.lastOrNull() != threadItems.lastOrNull() && lastPosition - lastVisiblePosition == 1
+                updateGroupChatState((conversation?.isGroupConversation == true) || participants.size > 1)
                 updateReactions(reactionsByMessageId)
                 updateMessages(threadItems, if (shouldScrollToBottom) lastPosition else -1)
             }
@@ -1058,9 +1060,13 @@ class ThreadActivity : SimpleActivity() {
 
     private fun setupThreadTitle() = binding.apply {
         val textColor = getProperTextColor()
-        val title = conversation?.title
-        val threadTitle = if (!title.isNullOrEmpty()) title else participants.getThreadTitle()
-        val threadSubtitle = participants.getThreadSubtitle()
+        val rawTitle = conversation?.title
+        val threadTitle = when {
+            conversation != null && !rawTitle.isNullOrEmpty() -> formatConversationDisplayTitle(conversation!!)
+            else -> formatDisplayContactOrNumber(participants.getThreadTitle())
+        }
+        val rawSubtitle = participants.getThreadSubtitle()
+        val threadSubtitle = formatDisplayPhoneNumber(rawSubtitle)
 
         when (config.threadTopStyle) {
             THREAD_TOP_COMPACT -> topDetailsCompact.apply {

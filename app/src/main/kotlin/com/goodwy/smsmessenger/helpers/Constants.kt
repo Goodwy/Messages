@@ -68,6 +68,8 @@ const val UNDO_SEND_DELAY_SECONDS = "undo_send_delay_seconds"
 const val ENABLE_REACTION_BADGES = "enable_reaction_badges"
 const val ENABLE_OFFLINE_LINK_PREVIEWS = "enable_offline_link_previews"
 const val RETURN_TO_INBOX_FROM_NOTIFICATION = "return_to_inbox_from_notification"
+const val SHOW_GROUP_SENDER_NAMES = "show_group_sender_names"
+const val DISPLAY_LAST_NAME_FIRST = "display_last_name_first"
 
 fun getCustomNotificationChannelId(threadId: Long): String = threadId.hashCode().toString()
 

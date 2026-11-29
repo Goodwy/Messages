@@ -119,6 +119,7 @@ import com.goodwy.smsmessenger.helpers.setupDocumentPreview
 import com.goodwy.smsmessenger.helpers.setupVCardPreview
 import com.goodwy.smsmessenger.domain.OfflineLinkMetadata
 import com.goodwy.smsmessenger.domain.ReactionGroup
+import com.goodwy.smsmessenger.extensions.formatDisplayContactOrNumber
 import com.goodwy.smsmessenger.models.Attachment
 import com.goodwy.smsmessenger.models.Message
 import com.goodwy.smsmessenger.models.ThreadItem
@@ -135,8 +136,9 @@ class ThreadAdapter(
     recyclerView: MyRecyclerView,
     itemClick: (Any) -> Unit,
     val isRecycleBin: Boolean,
-    val isGroupChat: Boolean,
-    val deleteMessages: (messages: List<Message>, toRecycleBin: Boolean, fromRecycleBin: Boolean, isPopupMenu: Boolean) -> Unit
+    var isGroupChat: Boolean,
+    val deleteMessages: (messages: List<Message>, toRecycleBin: Boolean, fromRecycleBin: Boolean, isPopupMenu: Boolean) -> Unit,
+    val onToggleStar: (messages: List<Message>, star: Boolean) -> Unit = { _, _ -> }
 ) : MyRecyclerViewListAdapter<ThreadItem>(activity, recyclerView, ThreadItemDiffCallback(), itemClick) {
     private var fontSize = activity.getTextSize()
     private var fontSizeSmall = activity.getTextSizeSmall()
@@ -822,7 +824,7 @@ class ThreadAdapter(
                 applyTo(threadMessageHolder)
             }
 
-            threadReactionsContainer.updateLayoutParams<RelativeLayout.LayoutParams> {
+            threadMessageFooterRow.updateLayoutParams<RelativeLayout.LayoutParams> {
                 removeRule(RelativeLayout.ALIGN_PARENT_END)
                 addRule(RelativeLayout.END_OF, threadMessageSenderPhoto.id)
             }
@@ -859,25 +861,47 @@ class ThreadAdapter(
                 setLinkTextColor(contrastColorReceived)
             }
 
-            if (isGroupChat && message.body.isNotEmpty() && message.isReceivedMessage()) {
+            val rawSenderName = message.senderName
+                .ifBlank { message.getSender()?.name.orEmpty() }
+                .ifBlank { message.senderPhoneNumber }
+            val displaySenderName = activity.formatDisplayContactOrNumber(rawSenderName)
+            val shouldShowGroupSender = isGroupChat &&
+                activity.config.showGroupSenderNames &&
+                message.isReceivedMessage() &&
+                displaySenderName.isNotEmpty()
+            val senderColor = letterBackgroundColors[abs(rawSenderName.hashCode()) % letterBackgroundColors.size].toInt()
+            val senderClickListener = View.OnClickListener {
+                val contact = message.getSender() ?: return@OnClickListener
+                val number = contact.phoneNumbers.firstOrNull()?.normalizedNumber ?: return@OnClickListener
+                activity.getContactFromAddress(number) {
+                    if (it != null) {
+                        activity.startContactDetailsIntentRecommendation(it)
+                    }
+                }
+            }
+
+            if (shouldShowGroupSender && message.body.isNotEmpty()) {
+                threadMessageMediaSenderName.beGone()
                 threadMessageSenderName.apply {
                     beVisible()
                     textAlignment = alignment
-                    text = message.senderName
-                    setTextColor(letterBackgroundColors[abs(message.senderName.hashCode()) % letterBackgroundColors.size].toInt())
+                    text = displaySenderName
+                    setTextColor(if (activity.config.bubbleInvertColor) contrastColorReceived else senderColor)
                     setTextSize(TypedValue.COMPLEX_UNIT_PX, fontSizeMessage * 0.9f)
-                    setOnClickListener {
-                        val contact = message.getSender() ?: return@setOnClickListener
-                        val number = contact.phoneNumbers.firstOrNull()?.normalizedNumber ?: return@setOnClickListener
-                        activity.getContactFromAddress(number) {
-                            if (it != null) {
-                                activity.startContactDetailsIntentRecommendation(it)
-                            }
-                        }
-                    }
+                    setOnClickListener(senderClickListener)
+                }
+            } else if (shouldShowGroupSender) {
+                threadMessageSenderName.beGone()
+                threadMessageMediaSenderName.apply {
+                    beVisible()
+                    text = displaySenderName
+                    setTextColor(senderColor)
+                    setTextSize(TypedValue.COMPLEX_UNIT_PX, fontSizeMessage * 0.85f)
+                    setOnClickListener(senderClickListener)
                 }
             } else {
                 threadMessageSenderName.beGone()
+                threadMessageMediaSenderName.beGone()
             }
         }
         return contrastColorReceived
@@ -902,7 +926,9 @@ class ThreadAdapter(
                 applyTo(threadMessageHolder)
             }
 
-            threadReactionsContainer.updateLayoutParams<RelativeLayout.LayoutParams> {
+            threadMessageSenderName.beGone()
+            threadMessageMediaSenderName.beGone()
+            threadMessageFooterRow.updateLayoutParams<RelativeLayout.LayoutParams> {
                 removeRule(RelativeLayout.END_OF)
                 addRule(RelativeLayout.ALIGN_PARENT_END)
             }

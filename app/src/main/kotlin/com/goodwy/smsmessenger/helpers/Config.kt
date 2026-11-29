@@ -240,4 +240,12 @@ class Config(context: Context) : BaseConfig(context) {
     var returnToInboxFromNotification: Boolean
         get() = prefs.getBoolean(RETURN_TO_INBOX_FROM_NOTIFICATION, true)
         set(returnToInboxFromNotification) = prefs.edit { putBoolean(RETURN_TO_INBOX_FROM_NOTIFICATION, returnToInboxFromNotification) }
+
+    var showGroupSenderNames: Boolean
+        get() = prefs.getBoolean(SHOW_GROUP_SENDER_NAMES, true)
+        set(showGroupSenderNames) = prefs.edit { putBoolean(SHOW_GROUP_SENDER_NAMES, showGroupSenderNames) }
+
+    var displayLastNameFirst: Boolean
+        get() = prefs.getBoolean(DISPLAY_LAST_NAME_FIRST, false)
+        set(displayLastNameFirst) = prefs.edit { putBoolean(DISPLAY_LAST_NAME_FIRST, displayLastNameFirst) }
 }

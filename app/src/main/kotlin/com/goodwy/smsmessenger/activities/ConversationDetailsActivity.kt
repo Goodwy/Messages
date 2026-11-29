@@ -486,21 +486,26 @@ class ConversationDetailsActivity : SimpleActivity() {
             }
         }
 
+        val displayTitle = conversation?.let { formatConversationDisplayTitle(it) }
+            ?: formatDisplayContactOrNumber(threadTitle, isGroup = participants.size > 1)
         binding.topConversationDetails.conversationDetailsName.apply {
-            text = threadTitle
+            text = displayTitle
             setTextColor(getProperTextColor())
             setOnClickListener {
                 if (conversation != null) {
-                    RenameConversationDialog(this@ConversationDetailsActivity, conversation!!) { title ->
-                        text = title
+                    RenameConversationDialog(this@ConversationDetailsActivity, conversation!!) { newTitle ->
                         ensureBackgroundThread {
-                            conversation = renameConversation(conversation!!, newTitle = title)
+                            val renamed = renameConversation(conversation!!, newTitle = newTitle)
+                            conversation = renamed
+                            runOnUiThread {
+                                text = formatConversationDisplayTitle(renamed)
+                            }
                         }
                     }
                 }
             }
             setOnLongClickListener {
-                copyToClipboard(threadTitle)
+                copyToClipboard(displayTitle)
                 true
             }
         }
@@ -525,7 +530,7 @@ class ConversationDetailsActivity : SimpleActivity() {
                 conversationNumberContainer.setOnClickListener {
                     copyToClipboard(address)
                 }
-                conversationNumber.text = address
+                conversationNumber.text = formatDisplayPhoneNumber(address)
                 conversationNumber.setTextColor(primaryColor)
 
                 getContactFromAddress(address) { simpleContact ->

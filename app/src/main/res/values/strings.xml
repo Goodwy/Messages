@@ -197,4 +197,7 @@
     <string name="no_shared_links">No shared links</string>
 
     <string name="return_to_inbox_from_notification">Return to inbox from notification</string>
+    <string name="show_group_sender_names">Show sender names in group chats</string>
+    <string name="format_phone_numbers">Format phone numbers consistently</string>
+    <string name="display_last_name_first">Display last name first</string>
 </resources>

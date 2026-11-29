@@ -147,6 +147,7 @@ class SettingsActivity : SimpleActivity() {
         setupShowSmartReplies()
         setupEnableReactionBadges()
         setupEnableOfflineLinkPreviews()
+        setupShowGroupSenderNames()
 
         setupSendOnEnter()
         setupSoundOnOutGoingMessages()
@@ -172,6 +173,8 @@ class SettingsActivity : SimpleActivity() {
         setupUnreadIndicatorPosition()
         setupChangeColourTopBarWhenScroll()
         setupShowInboxCategories()
+        setupFormatPhoneNumbers()
+        setupDisplayLastNameFirst()
 
         setupKeepConversationsArchived()
 
@@ -754,6 +757,30 @@ class SettingsActivity : SimpleActivity() {
         settingsEnableOfflineLinkPreviewsHolder.setOnClickListener {
             settingsEnableOfflineLinkPreviews.toggle()
             config.enableOfflineLinkPreviews = settingsEnableOfflineLinkPreviews.isChecked
+        }
+    }
+
+    private fun setupShowGroupSenderNames() = binding.apply {
+        settingsShowGroupSenderNames.isChecked = config.showGroupSenderNames
+        settingsShowGroupSenderNamesHolder.setOnClickListener {
+            settingsShowGroupSenderNames.toggle()
+            config.showGroupSenderNames = settingsShowGroupSenderNames.isChecked
+        }
+    }
+
+    private fun setupFormatPhoneNumbers() = binding.apply {
+        settingsFormatPhoneNumbers.isChecked = config.formatPhoneNumbers
+        settingsFormatPhoneNumbersHolder.setOnClickListener {
+            settingsFormatPhoneNumbers.toggle()
+            config.formatPhoneNumbers = settingsFormatPhoneNumbers.isChecked
+        }
+    }
+
+    private fun setupDisplayLastNameFirst() = binding.apply {
+        settingsDisplayLastNameFirst.isChecked = config.displayLastNameFirst
+        settingsDisplayLastNameFirstHolder.setOnClickListener {
+            settingsDisplayLastNameFirst.toggle()
+            config.displayLastNameFirst = settingsDisplayLastNameFirst.isChecked
         }
     }
 
