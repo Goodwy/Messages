@@ -1,7 +1,7 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
-import org.jetbrains.kotlin.konan.properties.Properties
 import java.io.FileInputStream
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android)
@@ -169,6 +169,7 @@ dependencies {
 
     //Goodwy
     "gplayImplementation"(libs.goodwy.commons.gplay)
+    "gplayImplementation"(libs.billing.client)
     "fossImplementation"(libs.goodwy.commons.foss)
     "rustoreImplementation"(libs.goodwy.commons.rustore)
 //    implementation(libs.goodwy.commons)

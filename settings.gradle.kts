@@ -10,7 +10,7 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        maven { setUrl("https://artifactory-external.vkpartner.ru/artifactory/maven") }
+        maven { setUrl("https://nexus-external.rustore.ru/repository/maven-rustore-exposed") }
         maven { setUrl("https://www.jitpack.io") }
         mavenLocal()
     }
